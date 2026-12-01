@@ -1,0 +1,330 @@
+{
+ "summary": [
+  {
+   "area": "PD",
+   "test": "Discrimination (grade ranking) in-sample (q12-15)",
+   "metric": "Gini [95% CI]",
+   "value": "0.774 [0.748, 0.798]",
+   "criterion": "green >= 0.45, amber >= 0.35",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "12-month PD calibration (TTC) in-sample (q12-15)",
+   "metric": "observed vs predicted (portfolio)",
+   "value": "2.28% vs 2.63% (x0.87); 0 of 5 grades red",
+   "criterion": "worst of: Vasicek rho=0.12 (green <= 95th, amber <= 99.9th pct) and ratio within x2 (green within 0.75-1.33)",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "12-month PD calibration (PIT) in-sample (q12-15)",
+   "metric": "observed vs predicted (portfolio)",
+   "value": "2.28% vs 2.41% (x0.95); 0 of 4 grades red",
+   "criterion": "worst of: Vasicek rho=0.12 (green <= 95th, amber <= 99.9th pct) and ratio within x2 (green within 0.75-1.33)",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "Discrimination (grade ranking) out-of-time recession (q16-19)",
+   "metric": "Gini [95% CI]",
+   "value": "0.672 [0.657, 0.690]",
+   "criterion": "green >= 0.45, amber >= 0.35",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "12-month PD calibration (TTC) out-of-time recession (q16-19)",
+   "metric": "observed vs predicted (portfolio)",
+   "value": "11.86% vs 2.52% (x4.71); 5 of 5 grades red",
+   "criterion": "worst of: Vasicek rho=0.12 (green <= 95th, amber <= 99.9th pct) and ratio within x2 (green within 0.75-1.33)",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "12-month PD calibration (PIT) out-of-time recession (q16-19)",
+   "metric": "observed vs predicted (portfolio)",
+   "value": "11.86% vs 2.00% (x5.92); 4 of 4 grades red",
+   "criterion": "worst of: Vasicek rho=0.12 (green <= 95th, amber <= 99.9th pct) and ratio within x2 (green within 0.75-1.33)",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "Discrimination (grade ranking) out-of-time recovery (q20-23)",
+   "metric": "Gini [95% CI]",
+   "value": "0.729 [0.695, 0.760]",
+   "criterion": "green >= 0.45, amber >= 0.35",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "12-month PD calibration (TTC) out-of-time recovery (q20-23)",
+   "metric": "observed vs predicted (portfolio)",
+   "value": "3.89% vs 3.21% (x1.21); 0 of 5 grades red",
+   "criterion": "worst of: Vasicek rho=0.12 (green <= 95th, amber <= 99.9th pct) and ratio within x2 (green within 0.75-1.33)",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "12-month PD calibration (PIT) out-of-time recovery (q20-23)",
+   "metric": "observed vs predicted (portfolio)",
+   "value": "3.89% vs 6.15% (x0.63); 1 of 5 grades red",
+   "criterion": "worst of: Vasicek rho=0.12 (green <= 95th, amber <= 99.9th pct) and ratio within x2 (green within 0.75-1.33)",
+   "rag": "amber",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "Population stability of the rating distribution (q15 vs q19)",
+   "metric": "PSI",
+   "value": "0.027",
+   "criterion": "green < 0.10, amber < 0.25",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "Transition matrix stability, development (q0-15) vs recession (q17-20)",
+   "metric": "rows rejecting equality at 1%",
+   "value": "7 of 7",
+   "criterion": "green 0, amber <= 2 rows, red more",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "Staging",
+   "test": "Stage 2 vs stage 1 realised 12-month default rate (reference q16)",
+   "metric": "stage 2 / stage 1",
+   "value": "33.59% vs 10.68% (x3.1)",
+   "criterion": "green >= 3, amber >= 2",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "Staging",
+   "test": "Stage 2 vs stage 1 realised 12-month default rate (reference q20)",
+   "metric": "stage 2 / stage 1",
+   "value": "7.46% vs 2.66% (x2.8)",
+   "criterion": "green >= 3, amber >= 2",
+   "rag": "amber",
+   "note": ""
+  },
+  {
+   "area": "ECL",
+   "test": "Coverage ratio moves with the cycle (q15 -> q19)",
+   "metric": "ECL / balance",
+   "value": "0.99% -> 3.91% (x4.0)",
+   "criterion": "information; a ratio below 1.3 would mean the model ignores the cycle",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "ECL",
+   "test": "Scenario sensitivity at q19 (100% downside / 100% base)",
+   "metric": "ratio",
+   "value": "2.06",
+   "criterion": "information; weights 60 / 25 / 15 are a judgement",
+   "rag": "info",
+   "note": ""
+  },
+  {
+   "area": "LGD",
+   "test": "Segment-mean LGD vs realised LGD on completed out-of-time workouts",
+   "metric": "realised - predicted (pp)",
+   "value": "+16.4 pp over 2158 defaults",
+   "criterion": "green |gap| < 3 pp, amber < 6 pp",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "LGD",
+   "test": "Downturn-aware challenger (segment + slope x negative z)",
+   "metric": "realised - predicted (pp)",
+   "value": "+8.5 pp; slope estimated 0.044 per unit of negative z",
+   "criterion": "green |gap| < 3 pp, amber < 6 pp",
+   "rag": "red",
+   "note": "The slope is estimated on a benign development window, so it is weakly identified and understates the downturn effect."
+  },
+  {
+   "area": "LGD",
+   "test": "Rank correlation of predicted and realised LGD (loan level)",
+   "metric": "Spearman [p]",
+   "value": "0.43 [2.7e-97]",
+   "criterion": "information (segment-level model: low rank power is expected)",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "LGD",
+   "test": "In-sample check on development workouts",
+   "metric": "realised - predicted (pp)",
+   "value": "+0.00 pp",
+   "criterion": "must be ~0 by construction",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "Market risk",
+   "test": "99% 1-day VaR backtest: historical simulation (250d)",
+   "metric": "exceptions (rate); conditional coverage p",
+   "value": "47 of 2500 (1.88%, expected 1.00%); p = 0.0001; worst 250d 14 = red",
+   "criterion": "green p > 5%, amber p > 1%",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "Market risk",
+   "test": "99% 1-day VaR backtest: normal + EWMA volatility",
+   "metric": "exceptions (rate); conditional coverage p",
+   "value": "45 of 2500 (1.80%, expected 1.00%); p = 0.0014; worst 250d 7 = yellow",
+   "criterion": "green p > 5%, amber p > 1%",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "Market risk",
+   "test": "99% 1-day VaR backtest: filtered historical simulation",
+   "metric": "exceptions (rate); conditional coverage p",
+   "value": "32 of 2500 (1.28%, expected 1.00%); p = 0.2945; worst 250d 6 = yellow",
+   "criterion": "green p > 5%, amber p > 1%",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "Liquidity",
+   "test": "Liquidity Coverage Ratio, base",
+   "metric": "HQLA / net 30-day outflows",
+   "value": "132%",
+   "criterion": "regulatory minimum 100%; internal buffer 120%",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "Liquidity",
+   "test": "Liquidity Coverage Ratio, stress",
+   "metric": "HQLA / net 30-day outflows",
+   "value": "93%",
+   "criterion": "regulatory minimum 100%; internal buffer 120%",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "Liquidity",
+   "test": "Recomputation: level 2 share of HQLA at most 40%",
+   "metric": "share",
+   "value": "38.1%",
+   "criterion": "<= 40% and HQLA never above haircut-adjusted assets",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "Interest-rate risk",
+   "test": "Repricing-gap change in 12-month NII for a parallel +/-200 bp shock",
+   "metric": "delta NII (currency units)",
+   "value": "-40 / +40",
+   "criterion": "information: liability-sensitive balance sheet (loss when rates rise)",
+   "rag": "info",
+   "note": ""
+  }
+ ],
+ "findings": [
+  {
+   "id": "F01",
+   "severity": "High",
+   "area": "PD",
+   "test": "12-month PD calibration (TTC) out-of-time recession (q16-19)",
+   "result": "11.86% vs 2.52% (x4.71); 5 of 5 grades red",
+   "recommendation": "Recalibrate the PD term structure to a through-the-cycle window that includes a downturn, and keep the point-in-time overlay; document the lag of the credit-cycle nowcast.",
+   "status": "Open"
+  },
+  {
+   "id": "F02",
+   "severity": "High",
+   "area": "PD",
+   "test": "12-month PD calibration (PIT) out-of-time recession (q16-19)",
+   "result": "11.86% vs 2.00% (x5.92); 4 of 4 grades red",
+   "recommendation": "Recalibrate the PD term structure to a through-the-cycle window that includes a downturn, and keep the point-in-time overlay; document the lag of the credit-cycle nowcast.",
+   "status": "Open"
+  },
+  {
+   "id": "F03",
+   "severity": "Medium",
+   "area": "PD",
+   "test": "12-month PD calibration (PIT) out-of-time recovery (q20-23)",
+   "result": "3.89% vs 6.15% (x0.63); 1 of 5 grades red",
+   "recommendation": "Recalibrate the PD term structure to a through-the-cycle window that includes a downturn, and keep the point-in-time overlay; document the lag of the credit-cycle nowcast.",
+   "status": "Open"
+  },
+  {
+   "id": "F04",
+   "severity": "High",
+   "area": "PD",
+   "test": "Transition matrix stability, development (q0-15) vs recession (q17-20)",
+   "result": "7 of 7",
+   "recommendation": "Recalibrate the PD term structure to a through-the-cycle window that includes a downturn, and keep the point-in-time overlay; document the lag of the credit-cycle nowcast.",
+   "status": "Open"
+  },
+  {
+   "id": "F05",
+   "severity": "Medium",
+   "area": "Staging",
+   "test": "Stage 2 vs stage 1 realised 12-month default rate (reference q20)",
+   "result": "7.46% vs 2.66% (x2.8)",
+   "recommendation": "Review the significant-increase-in-credit-risk thresholds and keep monitoring the stage 2 default-rate ratio.",
+   "status": "Open"
+  },
+  {
+   "id": "F06",
+   "severity": "High",
+   "area": "LGD",
+   "test": "Segment-mean LGD vs realised LGD on completed out-of-time workouts",
+   "result": "+16.4 pp over 2158 defaults",
+   "recommendation": "Add a downturn component to LGD (or a floor from a downturn period) and re-estimate when more workouts complete.",
+   "status": "Open"
+  },
+  {
+   "id": "F07",
+   "severity": "High",
+   "area": "LGD",
+   "test": "Downturn-aware challenger (segment + slope x negative z)",
+   "result": "+8.5 pp; slope estimated 0.044 per unit of negative z",
+   "recommendation": "Add a downturn component to LGD (or a floor from a downturn period) and re-estimate when more workouts complete.",
+   "status": "Open"
+  },
+  {
+   "id": "F08",
+   "severity": "High",
+   "area": "Market risk",
+   "test": "99% 1-day VaR backtest: historical simulation (250d)",
+   "result": "47 of 2500 (1.88%, expected 1.00%); p = 0.0001; worst 250d 14 = red",
+   "recommendation": "Do not use the model for limits without a volatility-scaling or filtered approach; re-backtest after the change.",
+   "status": "Open"
+  },
+  {
+   "id": "F09",
+   "severity": "High",
+   "area": "Market risk",
+   "test": "99% 1-day VaR backtest: normal + EWMA volatility",
+   "result": "45 of 2500 (1.80%, expected 1.00%); p = 0.0014; worst 250d 7 = yellow",
+   "recommendation": "Do not use the model for limits without a volatility-scaling or filtered approach; re-backtest after the change.",
+   "status": "Open"
+  },
+  {
+   "id": "F10",
+   "severity": "High",
+   "area": "Liquidity",
+   "test": "Liquidity Coverage Ratio, stress",
+   "result": "93%",
+   "recommendation": "Review buffers and the run-off assumptions in stress.",
+   "status": "Open"
+  }
+ ]
+}

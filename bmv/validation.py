@@ -1,0 +1,295 @@
+"""The validation: independent tests of each component against the out-of-time window, with a traffic light and a
+findings log. Thresholds are the author's assumptions for this exercise, not any bank's policy."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+from scipy import stats as sps
+
+from . import alm, market
+from . import stats as st
+from .ifrs9 import SCENARIOS, WORKOUT_QUARTERS, Model
+from .migrations import K, estimate_matrix
+from .synth import DEV_END, Book, simulate_book
+
+WINDOWS = {"in-sample (q12-15)": 12, "out-of-time recession (q16-19)": 16, "out-of-time recovery (q20-23)": 20}
+RHO_TEST = 0.12
+
+
+@dataclass
+class Result:
+    rows: list = field(default_factory=list)          # summary traffic lights
+    tables: dict = field(default_factory=dict)        # detailed DataFrames
+    extras: dict = field(default_factory=dict)        # arrays for figures
+    findings: list = field(default_factory=list)
+
+    def add(self, area, test, metric, value, criterion, rag, note=""):
+        self.rows.append({"area": area, "test": test, "metric": metric, "value": value, "criterion": criterion,
+                          "rag": rag, "note": note})
+
+
+def _snapshot(book: Book, q: int) -> pd.DataFrame:
+    return book.obs[book.obs.q == q].merge(book.loans[["loan_id", "orig_grade"]], on="loan_id")
+
+
+def _z_now(model: Model, book: Book, q: int) -> float:
+    prev = book.obs[book.obs.q == q - 1]
+    return model.nowcast_z(prev.grade.to_numpy(), (prev.next_grade == K).to_numpy())
+
+
+def _window_outcome(book: Book, snap: pd.DataFrame, q: int) -> np.ndarray:
+    rem = snap.term.to_numpy() - (snap.q.to_numpy() - snap.orig_q.to_numpy())
+    d = book.defaults
+    hit = set(d[(d.q >= q) & (d.q <= q + 3)].loan_id.tolist())
+    return snap.loan_id.isin(hit).to_numpy(), rem >= 4
+
+
+def _rag_rank(g: float) -> str:
+    return "green" if g >= 0.45 else "amber" if g >= 0.35 else "red"
+
+
+def run(seed: int = 0, quick: bool = False) -> tuple[Book, Model, Result]:
+    book = simulate_book(seed, orig_per_q=300 if quick else 1200)
+    model = Model.fit(book.obs, book.defaults)
+    res = Result()
+    _pd_validation(book, model, res)
+    _stability(book, model, res)
+    _staging_and_ecl(book, model, res)
+    _lgd(book, model, res)
+    _market(seed, res)
+    _liquidity(seed, res)
+    _findings(res)
+    return book, model, res
+
+
+# ----------------------------------------------------------------------------- PD
+def _pd_validation(book, model, res):
+    grade_rows, overall = [], []
+    for wname, q in WINDOWS.items():
+        snap = _snapshot(book, q)
+        y, ok = _window_outcome(book, snap, q)
+        snap, y = snap[ok], y[ok]
+        z_now = _z_now(model, book, q)
+        preds = {"ttc": model.pd_12m(snap.grade.to_numpy(), None, "ttc"),
+                 "pit": model.pd_12m(snap.grade.to_numpy(), z_now, "pit")}
+        auc, gini = st.auc_gini(y, snap.grade.to_numpy())
+        lo, hi = st.bootstrap_ci(y, snap.grade.to_numpy(), lambda a, b: st.auc_gini(a, b)[1], n_boot=100, seed=q)
+        res.add("PD", f"Discrimination (grade ranking) {wname}", "Gini [95% CI]", f"{gini:.3f} [{lo:.3f}, {hi:.3f}]",
+                "green >= 0.45, amber >= 0.35", _rag_rank(gini))
+        for variant, p in preds.items():
+            k, n = int(y.sum()), len(y)
+            mean_pd = float(p.mean())
+            rate = k / n
+            rag = st.calibration_rag(rate, mean_pd, RHO_TEST)
+            jl, jh = st.jeffreys_interval(k, n)
+            overall.append({"window": wname, "variant": variant, "n": n, "defaults": k, "observed": rate,
+                            "predicted": mean_pd, "ratio": rate / mean_pd, "jeffreys_lo": jl, "jeffreys_hi": jh,
+                            "binomial_p": st.binomial_pvalue(k, n, mean_pd), "rag": rag, "z_now": z_now})
+            g = pd.DataFrame({"grade": snap.grade.to_numpy(), "y": y, "p": p}).groupby("grade").agg(
+                n=("y", "size"), defaults=("y", "sum"), observed=("y", "mean"), predicted=("p", "mean")).reset_index()
+            g["rag"] = [st.calibration_rag(o, pr, RHO_TEST) if n_ * pr >= 10 else "n/a"   # too few expected defaults to judge
+                        for o, pr, n_ in zip(g.observed, g.predicted, g.n)]
+            g.insert(0, "variant", variant)
+            g.insert(0, "window", wname)
+            grade_rows.append(g)
+            n_red = int((g.rag == "red").sum())
+            res.add("PD", f"12-month PD calibration ({variant.upper()}) {wname}", "observed vs predicted (portfolio)",
+                    f"{rate*100:.2f}% vs {mean_pd*100:.2f}% (x{rate/mean_pd:.2f}); {n_red} of {int((g.rag != 'n/a').sum())} grades red",
+                    f"worst of: Vasicek rho={RHO_TEST} (green <= 95th, amber <= 99.9th pct) and ratio within x2 (green within 0.75-1.33)", rag)
+    res.tables["pd_overall"] = pd.DataFrame(overall)
+    res.tables["pd_by_grade"] = pd.concat(grade_rows, ignore_index=True)
+
+
+def _stability(book, model, res):
+    o = book.obs
+    a = o[o.q == DEV_END].grade.value_counts().reindex(range(K), fill_value=0).to_numpy()
+    b = o[o.q == 19].grade.value_counts().reindex(range(K), fill_value=0).to_numpy()
+    v = st.psi(a, b)
+    res.add("PD", "Population stability of the rating distribution (q15 vs q19)", "PSI", f"{v:.3f}",
+            "green < 0.10, amber < 0.25", "green" if v < 0.10 else "amber" if v < 0.25 else "red")
+    dev = o[o.q <= DEV_END]
+    rec = o[(o.q >= 17) & (o.q <= 20)]
+    ca, _ = estimate_matrix(dev.grade.to_numpy(), dev.next_grade.to_numpy())
+    cb, _ = estimate_matrix(rec.grade.to_numpy(), rec.next_grade.to_numpy())
+    rows = st.row_homogeneity(ca, cb)
+    t = pd.DataFrame(rows, columns=["grade", "chi2", "dof", "p_value"])
+    res.tables["matrix_homogeneity"] = t
+    n_rej = int((t.p_value < 0.01).sum())
+    res.add("PD", "Transition matrix stability, development (q0-15) vs recession (q17-20)",
+            "rows rejecting equality at 1%", f"{n_rej} of {len(t)}", "green 0, amber <= 2 rows, red more",
+            "green" if n_rej == 0 else "amber" if n_rej <= 2 else "red")
+    res.extras["P_dev"], res.extras["P_rec"] = model.P, estimate_matrix(rec.grade.to_numpy(), rec.next_grade.to_numpy())[1]
+
+
+# ----------------------------------------------------------------------------- staging and ECL
+def _staging_and_ecl(book, model, res):
+    rows, shares = [], []
+    for q in range(12, 24):
+        snap = _snapshot(book, q)
+        z = _z_now(model, book, q)
+        stg = model.stage(snap, z)
+        shares.append({"q": q, "z_nowcast": z, "z_true_prev": float(book.z[q - 1]), "stage2_share": float(np.mean(stg == 2))})
+    res.tables["stage_share"] = pd.DataFrame(shares)
+    for q in (16, 20):
+        snap = _snapshot(book, q)
+        y, ok = _window_outcome(book, snap, q)
+        stg = model.stage(snap, _z_now(model, book, q))
+        s1, s2 = ok & (stg == 1), ok & (stg == 2)
+        r1, r2 = y[s1].mean(), y[s2].mean() if s2.any() else float("nan")
+        ratio = r2 / r1 if r1 > 0 else float("nan")
+        res.add("Staging", f"Stage 2 vs stage 1 realised 12-month default rate (reference q{q})", "stage 2 / stage 1",
+                f"{r2*100:.2f}% vs {r1*100:.2f}% (x{ratio:.1f})", "green >= 3, amber >= 2",
+                "green" if ratio >= 3 else "amber" if ratio >= 2 else "red")
+    tbl = []
+    for label, q in (("pre-recession (q15)", 15), ("recession (q19)", 19)):
+        snap = _snapshot(book, q)
+        z = _z_now(model, book, q)
+        stg = model.stage(snap, z)
+        base = model.ecl(snap, stg, z)
+        row = {"date": label, "z_nowcast": z, "balance": snap.balance.sum(), "stage2_share": float(np.mean(stg == 2)),
+               "ECL_total": base.sum(), "coverage_%": 100 * base.sum() / snap.balance.sum(),
+               "coverage_stage1_%": 100 * base[stg == 1].sum() / snap.balance[stg == 1].sum(),
+               "coverage_stage2_%": 100 * base[stg == 2].sum() / snap.balance[stg == 2].sum() if (stg == 2).any() else np.nan}
+        for name in SCENARIOS:
+            sc = {name: (SCENARIOS[name][0], 1.0)}
+            row[f"ECL_100%_{name}"] = model.ecl(snap, stg, z, sc).sum()
+        for ratio in (1.5, 3.0):
+            m2 = Model(**{**model.__dict__, "sicr_ratio": ratio})
+            s2 = m2.stage(snap, z)
+            row[f"ECL_sicr_ratio_{ratio}"] = m2.ecl(snap, s2, z).sum()
+            row[f"stage2_share_sicr_ratio_{ratio}"] = float(np.mean(s2 == 2))
+        tbl.append(row)
+    t = pd.DataFrame(tbl)
+    res.tables["ecl"] = t
+    jump = t.loc[1, "coverage_%"] / t.loc[0, "coverage_%"]
+    res.add("ECL", "Coverage ratio moves with the cycle (q15 -> q19)", "ECL / balance",
+            f"{t.loc[0,'coverage_%']:.2f}% -> {t.loc[1,'coverage_%']:.2f}% (x{jump:.1f})",
+            "information; a ratio below 1.3 would mean the model ignores the cycle",
+            "green" if jump >= 1.3 else "amber")
+    up = t.loc[1, "ECL_100%_downside"] / t.loc[1, "ECL_100%_base"]
+    res.add("ECL", "Scenario sensitivity at q19 (100% downside / 100% base)", "ratio", f"{up:.2f}",
+            "information; weights 60 / 25 / 15 are a judgement", "info")
+
+
+# ----------------------------------------------------------------------------- LGD
+def _lgd(book, model, res):
+    d = book.defaults
+    done = d[d.q + WORKOUT_QUARTERS <= book.n_q - 1].copy()
+    val = done[done.q > DEV_END].copy()          # out-of-time completed workouts
+    dev = done[done.q + WORKOUT_QUARTERS <= DEV_END]
+    val["pred"] = val.seg.map(model.lgd_mean).to_numpy()
+    val["pred_dt"] = np.clip(val.pred + model.lgd_slope * np.maximum(0.0, -val.z), 0, 1)
+    rows = []
+    for seg, g in val.groupby("seg"):
+        diff = g.lgd.to_numpy() - g.pred.to_numpy()
+        se = diff.std(ddof=1) / np.sqrt(len(g))
+        diff_dt = g.lgd.to_numpy() - g.pred_dt.to_numpy()
+        rows.append({"segment": seg, "n": len(g), "predicted": g.pred.mean(), "challenger": g.pred_dt.mean(),
+                     "realised": g.lgd.mean(), "gap_pp": 100 * diff.mean(), "gap_ci_lo_pp": 100 * (diff.mean() - 1.96 * se),
+                     "gap_ci_hi_pp": 100 * (diff.mean() + 1.96 * se), "challenger_gap_pp": 100 * diff_dt.mean()})
+    seg_t = pd.DataFrame(rows)
+    res.tables["lgd_segments"] = seg_t
+    res.tables["lgd_by_quarter"] = val.groupby("q").agg(n=("lgd", "size"), realised=("lgd", "mean"), pred=("pred", "mean"),
+                                                        challenger=("pred_dt", "mean"), z=("z", "mean")).reset_index()
+    gap = 100 * (val.lgd.mean() - val.pred.mean())
+    gap_c = 100 * (val.lgd.mean() - val.pred_dt.mean())
+    res.add("LGD", "Segment-mean LGD vs realised LGD on completed out-of-time workouts", "realised - predicted (pp)",
+            f"{gap:+.1f} pp over {len(val)} defaults", "green |gap| < 3 pp, amber < 6 pp",
+            "green" if abs(gap) < 3 else "amber" if abs(gap) < 6 else "red")
+    res.add("LGD", "Downturn-aware challenger (segment + slope x negative z)", "realised - predicted (pp)",
+            f"{gap_c:+.1f} pp; slope estimated {model.lgd_slope:.3f} per unit of negative z",
+            "green |gap| < 3 pp, amber < 6 pp", "green" if abs(gap_c) < 3 else "amber" if abs(gap_c) < 6 else "red",
+            "The slope is estimated on a benign development window, so it is weakly identified and understates the downturn effect.")
+    rho, p = sps.spearmanr(val.pred_dt, val.lgd)
+    res.add("LGD", "Rank correlation of predicted and realised LGD (loan level)", "Spearman [p]", f"{rho:.2f} [{p:.1e}]",
+            "information (segment-level model: low rank power is expected)", "green" if rho > 0.2 else "amber")
+    dev_gap = 100 * (dev.lgd.mean() - dev.seg.map(model.lgd_mean).mean())
+    res.add("LGD", "In-sample check on development workouts", "realised - predicted (pp)", f"{dev_gap:+.2f} pp",
+            "must be ~0 by construction", "green" if abs(dev_gap) < 0.5 else "amber")
+    res.extras["val_defaults"] = val
+
+
+# ----------------------------------------------------------------------------- market risk
+def _market(seed, res):
+    r = market.simulate_returns(seed)
+    start = 500
+    models = {"historical simulation (250d)": market.var_historical(r), "normal + EWMA volatility": market.var_normal_ewma(r),
+              "filtered historical simulation": market.var_fhs(r)}
+    rows = []
+    for name, v in models.items():
+        h = market.exceptions(r, v, start)
+        n, x = len(h), int(h.sum())
+        _, p_pof = st.kupiec_pof(x, n, 0.01)
+        _, p_ind = st.christoffersen_independence(h)
+        _, p_cc = st.christoffersen_cc(h, 0.01)
+        last = h[-250:]
+        worst = max(int(h[i:i + 250].sum()) for i in range(0, n - 249))
+        zone = st.basel_zone(worst)
+        loss = -r[start:][h == 1]
+        sev = float(np.mean(loss / v[start:][h == 1])) if x else float("nan")
+        stress_x = int(h[2100 - start:2160 - start].sum())
+        rag = "green" if p_cc > 0.05 else "amber" if p_cc > 0.01 else "red"
+        rows.append({"model": name, "days": n, "exceptions": x, "rate_%": 100 * x / n, "expected": 0.01 * n,
+                     "kupiec_p": p_pof, "independence_p": p_ind, "cond_coverage_p": p_cc,
+                     "worst_250d_exceptions": worst, "basel_zone_worst_250d": zone, "avg_loss_over_VaR": sev,
+                     "stress_window_exceptions": stress_x, "rag": rag})
+        res.add("Market risk", f"99% 1-day VaR backtest: {name}", "exceptions (rate); conditional coverage p",
+                f"{x} of {n} ({100*x/n:.2f}%, expected 1.00%); p = {p_cc:.4f}; worst 250d {worst} = {zone}",
+                "green p > 5%, amber p > 1%", rag)
+    res.tables["var"] = pd.DataFrame(rows)
+    res.extras["returns"] = r
+    res.extras["var_models"] = models
+    res.extras["var_start"] = start
+
+
+# ----------------------------------------------------------------------------- liquidity / ALM
+def _liquidity(seed, res):
+    a, o, i = alm.toy_balance_sheet(seed)
+    base = alm.lcr(a, o, i)
+    stress_o = {k: v * (1.5 if k.startswith("retail") else 1.0) for k, v in o.items()}
+    stress_a = {"L1": a["L1"], "L2A": a["L2A"] * 0.9, "L2B": a["L2B"] * 0.8}
+    stressed = alm.lcr(stress_a, stress_o, i)
+    rows = [{"case": "base", **base.__dict__}, {"case": "stress: retail run-off x1.5, L2 prices -10% / -20%", **stressed.__dict__}]
+    res.tables["lcr"] = pd.DataFrame(rows)
+
+    def rag(x):
+        return "green" if x >= 1.2 else "amber" if x >= 1.0 else "red"
+
+    res.add("Liquidity", "Liquidity Coverage Ratio, base", "HQLA / net 30-day outflows", f"{base.ratio*100:.0f}%",
+            "regulatory minimum 100%; internal buffer 120%", rag(base.ratio))
+    res.add("Liquidity", "Liquidity Coverage Ratio, stress", "HQLA / net 30-day outflows", f"{stressed.ratio*100:.0f}%",
+            "regulatory minimum 100%; internal buffer 120%", rag(stressed.ratio))
+    cap_ok = (base.hqla <= base.hqla_l1 + base.hqla_l2a * 0.85 + base.hqla_l2b * 0.75 + 1e-9) and \
+             (base.hqla - base.hqla_l1) / base.hqla <= 0.40 + 1e-9
+    res.add("Liquidity", "Recomputation: level 2 share of HQLA at most 40%", "share", f"{(base.hqla-base.hqla_l1)/base.hqla*100:.1f}%",
+            "<= 40% and HQLA never above haircut-adjusted assets", "green" if cap_ok else "red")
+    up, dn = alm.delta_nii(0.02), alm.delta_nii(-0.02)
+    res.tables["nii"] = pd.DataFrame({"shock_bp": [200, -200], "delta_NII": [up, dn]})
+    res.add("Interest-rate risk", "Repricing-gap change in 12-month NII for a parallel +/-200 bp shock", "delta NII (currency units)",
+            f"{up:+.0f} / {dn:+.0f}", "information: liability-sensitive balance sheet (loss when rates rise)", "info")
+
+
+# ----------------------------------------------------------------------------- findings
+RECOMMEND = {
+    "PD": "Recalibrate the PD term structure to a through-the-cycle window that includes a downturn, and keep the point-in-time "
+          "overlay; document the lag of the credit-cycle nowcast.",
+    "Staging": "Review the significant-increase-in-credit-risk thresholds and keep monitoring the stage 2 default-rate ratio.",
+    "ECL": "Keep scenario weights under annual review with a documented rationale.",
+    "LGD": "Add a downturn component to LGD (or a floor from a downturn period) and re-estimate when more workouts complete.",
+    "Market risk": "Do not use the model for limits without a volatility-scaling or filtered approach; re-backtest after the change.",
+    "Liquidity": "Review buffers and the run-off assumptions in stress.",
+    "Interest-rate risk": "Add an economic value of equity view and basis risk to the gap analysis.",
+}
+
+
+def _findings(res: Result):
+    n = 0
+    for r in res.rows:
+        if r["rag"] in ("red", "amber"):
+            n += 1
+            sev = "High" if r["rag"] == "red" else "Medium"
+            res.findings.append({"id": f"F{n:02d}", "severity": sev, "area": r["area"], "test": r["test"],
+                                 "result": r["value"], "recommendation": RECOMMEND.get(r["area"], "Review."),
+                                 "status": "Open"})
