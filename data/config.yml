@@ -1,0 +1,11 @@
+# Paths and settings for the real-data pipeline. Keys are NEVER stored here: read from env vars.
+paths:
+  freddie: data/raw/freddie      # sample_orig_YYYY.txt, sample_svcg_YYYY.txt (+ user guide PDF)
+  market: data/raw/market        # one CSV per index with Date and Close columns
+  alm: data/raw/alm              # Pillar 3 LCR / IRRBB templates, KNF monthly file
+env:
+  stooq_api_key: STOOQ_API_KEY   # name of the env var, not the key
+windows:                          # filled after inspecting the observed default-rate series (see README)
+  development: TBD
+  recession: TBD
+  recovery: TBD

@@ -17,3 +17,16 @@ def book():
 @pytest.fixture(scope="session")
 def model(book):
     return Model.fit(book.obs, book.defaults)
+
+
+RAW = Path(__file__).resolve().parents[1] / "data" / "raw"
+
+
+def pytest_collection_modifyitems(config, items):
+    """Skip real-data tests when data/raw/ is missing or empty (always the case in CI)."""
+    if RAW.exists() and any(p.is_file() for p in RAW.rglob("*")):
+        return
+    skip = pytest.mark.skip(reason="no files under data/raw/")
+    for item in items:
+        if "realdata" in item.keywords:
+            item.add_marker(skip)
