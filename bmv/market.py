@@ -63,3 +63,36 @@ def var_fhs(r: np.ndarray, window: int = 500, level: float = 0.99, lam: float = 
 def exceptions(r: np.ndarray, var: np.ndarray, start: int) -> np.ndarray:
     """1 when the loss on day t exceeds the VaR forecast for day t, from index `start` on."""
     return (-(r[start:]) > var[start:]).astype(int)
+
+
+# ----------------------------------------------------------------------------- expected shortfall forecasts
+def es_historical(r: np.ndarray, window: int = 250, level: float = 0.975) -> np.ndarray:
+    """ES[t] = mean loss beyond the empirical VaR of the previous `window` returns."""
+    out = np.full(len(r), np.nan)
+    for t in range(window, len(r)):
+        loss = -r[t - window:t]
+        v = np.quantile(loss, level)
+        out[t] = loss[loss >= v].mean()
+    return out
+
+
+def es_normal_ewma(r: np.ndarray, level: float = 0.975, lam: float = 0.94) -> np.ndarray:
+    return ewma_vol(r, lam) * norm.pdf(norm.ppf(level)) / (1.0 - level)
+
+
+def es_fhs(r: np.ndarray, window: int = 500, level: float = 0.975, lam: float = 0.94) -> np.ndarray:
+    sig = ewma_vol(r, lam)
+    z = -r / sig
+    out = np.full(len(r), np.nan)
+    for t in range(window, len(r)):
+        zz = z[t - window:t]
+        v = np.quantile(zz, level)
+        out[t] = zz[zz >= v].mean() * sig[t]
+    return out
+
+
+MODELS = {   # name -> (VaR function, ES function); one place to add a model
+    "historical simulation (250d)": (var_historical, es_historical),
+    "normal + EWMA volatility": (var_normal_ewma, es_normal_ewma),
+    "filtered historical simulation": (var_fhs, es_fhs),
+}
