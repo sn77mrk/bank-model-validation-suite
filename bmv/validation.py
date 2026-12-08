@@ -10,11 +10,20 @@ from scipy import stats as sps
 
 from . import alm, market
 from . import stats as st
-from .ifrs9 import SCENARIOS, WORKOUT_QUARTERS, Model
+from .ifrs9 import SCENARIOS, Model
 from .migrations import K, estimate_matrix
-from .synth import DEV_END, Book, simulate_book
+from .book import Book
+from .synth import simulate_book
 
-WINDOWS = {"in-sample (q12-15)": 12, "out-of-time recession (q16-19)": 16, "out-of-time recovery (q20-23)": 20}
+
+
+def pd_windows(book: Book) -> dict:
+    """Name -> start quarter of each 12-month PD window (in-sample control and the two out-of-time windows)."""
+    w = book.windows
+    return {f"in-sample ({book.span(w.in_sample, w.in_sample + 3)})": w.in_sample,
+            f"out-of-time recession ({book.span(w.recession, w.recession + 3)})": w.recession,
+            f"out-of-time recovery ({book.span(w.recovery, w.recovery + 3)})": w.recovery}
+
 RHO_TEST = 0.12
 
 
@@ -51,15 +60,23 @@ def _rag_rank(g: float) -> str:
 
 
 def run(seed: int = 0, quick: bool = False) -> tuple[Book, Model, Result]:
+    """Synthetic run: simulated book, simulated returns, toy balance sheet."""
     book = simulate_book(seed, orig_per_q=300 if quick else 1200)
-    model = Model.fit(book.obs, book.defaults)
+    return run_book(book, market_seed=seed, alm_seed=seed)
+
+
+def run_book(book: Book, market_seed: int = 0, alm_seed: int = 0, model_kw: dict | None = None) -> tuple[Book, Model, Result]:
+    """Fit the model on the development window of any `Book` and run every credit test; market and liquidity tests
+    run on the synthetic inputs selected by the seeds."""
+    book.validate()
+    model = Model.fit(book.obs, book.defaults, dev_end=book.windows.dev_end, **(model_kw or {}))
     res = Result()
     _pd_validation(book, model, res)
     _stability(book, model, res)
     _staging_and_ecl(book, model, res)
     _lgd(book, model, res)
-    _market(seed, res)
-    _liquidity(seed, res)
+    _market(market_seed, res)
+    _liquidity(alm_seed, res)
     _findings(res)
     return book, model, res
 
@@ -67,7 +84,7 @@ def run(seed: int = 0, quick: bool = False) -> tuple[Book, Model, Result]:
 # ----------------------------------------------------------------------------- PD
 def _pd_validation(book, model, res):
     grade_rows, overall = [], []
-    for wname, q in WINDOWS.items():
+    for wname, q in pd_windows(book).items():
         snap = _snapshot(book, q)
         y, ok = _window_outcome(book, snap, q)
         snap, y = snap[ok], y[ok]
@@ -103,21 +120,23 @@ def _pd_validation(book, model, res):
 
 
 def _stability(book, model, res):
-    o = book.obs
-    a = o[o.q == DEV_END].grade.value_counts().reindex(range(K), fill_value=0).to_numpy()
-    b = o[o.q == 19].grade.value_counts().reindex(range(K), fill_value=0).to_numpy()
+    o, w = book.obs, book.windows
+    a = o[o.q == w.dev_end].grade.value_counts().reindex(range(K), fill_value=0).to_numpy()
+    b = o[o.q == w.psi_compare].grade.value_counts().reindex(range(K), fill_value=0).to_numpy()
     v = st.psi(a, b)
-    res.add("PD", "Population stability of the rating distribution (q15 vs q19)", "PSI", f"{v:.3f}",
+    res.add("PD", f"Population stability of the rating distribution ({book.label(w.dev_end)} vs {book.label(w.psi_compare)})",
+            "PSI", f"{v:.3f}",
             "green < 0.10, amber < 0.25", "green" if v < 0.10 else "amber" if v < 0.25 else "red")
-    dev = o[o.q <= DEV_END]
-    rec = o[(o.q >= 17) & (o.q <= 20)]
+    dev = o[o.q <= w.dev_end]
+    s0, s1 = w.stress_matrix
+    rec = o[(o.q >= s0) & (o.q <= s1)]
     ca, _ = estimate_matrix(dev.grade.to_numpy(), dev.next_grade.to_numpy())
     cb, _ = estimate_matrix(rec.grade.to_numpy(), rec.next_grade.to_numpy())
     rows = st.row_homogeneity(ca, cb)
     t = pd.DataFrame(rows, columns=["grade", "chi2", "dof", "p_value"])
     res.tables["matrix_homogeneity"] = t
     n_rej = int((t.p_value < 0.01).sum())
-    res.add("PD", "Transition matrix stability, development (q0-15) vs recession (q17-20)",
+    res.add("PD", f"Transition matrix stability, development ({book.span(0, w.dev_end)}) vs recession ({book.span(s0, s1)})",
             "rows rejecting equality at 1%", f"{n_rej} of {len(t)}", "green 0, amber <= 2 rows, red more",
             "green" if n_rej == 0 else "amber" if n_rej <= 2 else "red")
     res.extras["P_dev"], res.extras["P_rec"] = model.P, estimate_matrix(rec.grade.to_numpy(), rec.next_grade.to_numpy())[1]
@@ -126,24 +145,26 @@ def _stability(book, model, res):
 # ----------------------------------------------------------------------------- staging and ECL
 def _staging_and_ecl(book, model, res):
     rows, shares = [], []
-    for q in range(12, 24):
+    w = book.windows
+    for q in range(w.staging_from, book.n_q):
         snap = _snapshot(book, q)
         z = _z_now(model, book, q)
         stg = model.stage(snap, z)
         shares.append({"q": q, "z_nowcast": z, "z_true_prev": float(book.z[q - 1]), "stage2_share": float(np.mean(stg == 2))})
     res.tables["stage_share"] = pd.DataFrame(shares)
-    for q in (16, 20):
+    for q in (w.recession, w.recovery):
         snap = _snapshot(book, q)
         y, ok = _window_outcome(book, snap, q)
         stg = model.stage(snap, _z_now(model, book, q))
         s1, s2 = ok & (stg == 1), ok & (stg == 2)
         r1, r2 = y[s1].mean(), y[s2].mean() if s2.any() else float("nan")
         ratio = r2 / r1 if r1 > 0 else float("nan")
-        res.add("Staging", f"Stage 2 vs stage 1 realised 12-month default rate (reference q{q})", "stage 2 / stage 1",
+        res.add("Staging", f"Stage 2 vs stage 1 realised 12-month default rate (reference {book.label(q)})", "stage 2 / stage 1",
                 f"{r2*100:.2f}% vs {r1*100:.2f}% (x{ratio:.1f})", "green >= 3, amber >= 2",
                 "green" if ratio >= 3 else "amber" if ratio >= 2 else "red")
     tbl = []
-    for label, q in (("pre-recession (q15)", 15), ("recession (q19)", 19)):
+    e0, e1 = w.ecl_dates
+    for label, q in ((f"pre-recession ({book.label(e0)})", e0), (f"recession ({book.label(e1)})", e1)):
         snap = _snapshot(book, q)
         z = _z_now(model, book, q)
         stg = model.stage(snap, z)
@@ -164,21 +185,21 @@ def _staging_and_ecl(book, model, res):
     t = pd.DataFrame(tbl)
     res.tables["ecl"] = t
     jump = t.loc[1, "coverage_%"] / t.loc[0, "coverage_%"]
-    res.add("ECL", "Coverage ratio moves with the cycle (q15 -> q19)", "ECL / balance",
+    res.add("ECL", f"Coverage ratio moves with the cycle ({book.label(e0)} -> {book.label(e1)})", "ECL / balance",
             f"{t.loc[0,'coverage_%']:.2f}% -> {t.loc[1,'coverage_%']:.2f}% (x{jump:.1f})",
             "information; a ratio below 1.3 would mean the model ignores the cycle",
             "green" if jump >= 1.3 else "amber")
     up = t.loc[1, "ECL_100%_downside"] / t.loc[1, "ECL_100%_base"]
-    res.add("ECL", "Scenario sensitivity at q19 (100% downside / 100% base)", "ratio", f"{up:.2f}",
+    res.add("ECL", f"Scenario sensitivity at {book.label(e1)} (100% downside / 100% base)", "ratio", f"{up:.2f}",
             "information; weights 60 / 25 / 15 are a judgement", "info")
 
 
 # ----------------------------------------------------------------------------- LGD
 def _lgd(book, model, res):
-    d = book.defaults
-    done = d[d.q + WORKOUT_QUARTERS <= book.n_q - 1].copy()
-    val = done[done.q > DEV_END].copy()          # out-of-time completed workouts
-    dev = done[done.q + WORKOUT_QUARTERS <= DEV_END]
+    d, dev_end = book.defaults, book.windows.dev_end
+    done = d[d.resolved_q <= book.n_q - 1].copy()     # completed workouts only: no censoring bias
+    val = done[done.q > dev_end].copy()               # out-of-time completed workouts
+    dev = done[done.resolved_q <= dev_end]
     val["pred"] = val.seg.map(model.lgd_mean).to_numpy()
     val["pred_dt"] = np.clip(val.pred + model.lgd_slope * np.maximum(0.0, -val.z), 0, 1)
     rows = []

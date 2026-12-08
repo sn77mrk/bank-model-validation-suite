@@ -13,7 +13,7 @@ import pandas as pd
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from .validation import Result
+from .validation import Result, pd_windows
 
 FILL = {"green": "C6EFCE", "amber": "FFEB9C", "yellow": "FFEB9C", "red": "FFC7CE", "info": "DDEBF7"}
 
@@ -58,7 +58,8 @@ def write_excel(res: Result, path: Path):
         res.tables["pd_by_grade"].to_excel(xw, sheet_name="PD by grade", index=False)
         res.tables["matrix_homogeneity"].to_excel(xw, sheet_name="Transition tests", index=False)
         res.tables["stage_share"].to_excel(xw, sheet_name="Staging", index=False)
-        res.tables["ecl"].T.reset_index().rename(columns={"index": "item", 0: "pre-recession (q15)", 1: "recession (q19)"}) \
+        ecl = res.tables["ecl"]
+        ecl.T.reset_index().rename(columns={"index": "item", **dict(enumerate(ecl["date"]))}) \
             .to_excel(xw, sheet_name="ECL", index=False)
         res.tables["lgd_segments"].to_excel(xw, sheet_name="LGD", index=False)
         res.tables["lgd_by_quarter"].to_excel(xw, sheet_name="LGD by quarter", index=False)
@@ -73,7 +74,7 @@ def figures(book, model, res: Result, out: Path):
     # 1. PD calibration by grade
     t = res.tables["pd_by_grade"]
     fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=False)
-    for ax, wname in zip(axes, ["out-of-time recession (q16-19)", "out-of-time recovery (q20-23)"]):
+    for ax, wname in zip(axes, list(pd_windows(book))[1:]):
         a = t[(t.window == wname) & (t.variant == "ttc")].set_index("grade")
         b = t[(t.window == wname) & (t.variant == "pit")].set_index("grade")
         x = np.arange(len(a))
@@ -91,9 +92,9 @@ def figures(book, model, res: Result, out: Path):
     # 2. credit cycle nowcast and stage 2 share
     s = res.tables["stage_share"]
     fig, ax = plt.subplots(figsize=(7.5, 4))
-    ax.plot(s.q, s.z_true_prev, "k--", label="true credit cycle (hidden from the model)")
+    ax.plot(s.q, s.z_true_prev, "k--", label=book.cycle_name)
     ax.plot(s.q, s.z_nowcast, "o-", color="#3182bd", label="model nowcast")
-    ax.axvline(15.5, color="grey", lw=0.8)
+    ax.axvline(book.windows.dev_end + 0.5, color="grey", lw=0.8)
     ax.set_xlabel("quarter")
     ax.set_ylabel("credit-cycle value z")
     ax2 = ax.twinx()
