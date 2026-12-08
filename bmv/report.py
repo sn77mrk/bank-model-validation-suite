@@ -64,6 +64,7 @@ def write_excel(res: Result, path: Path):
         res.tables["lgd_segments"].to_excel(xw, sheet_name="LGD", index=False)
         res.tables["lgd_by_quarter"].to_excel(xw, sheet_name="LGD by quarter", index=False)
         res.tables["var"].to_excel(xw, sheet_name="VaR", index=False)
+        res.tables["es"].to_excel(xw, sheet_name="ES", index=False)
         res.tables["lcr"].to_excel(xw, sheet_name="LCR", index=False)
         res.tables["nii"].to_excel(xw, sheet_name="NII", index=False)
         for name, ws in xw.sheets.items():
@@ -116,19 +117,28 @@ def figures(book, model, res: Result, out: Path):
     fig.tight_layout()
     fig.savefig(out / "lgd.png", dpi=130)
     plt.close(fig)
-    # 4. VaR
-    r = res.extras["returns"]
-    lo, hi = 2020, 2260
-    fig, ax = plt.subplots(figsize=(9, 4))
-    ax.plot(range(lo, hi), -r[lo:hi] * 100, color="grey", lw=0.8, label="daily loss")
-    days = np.arange(lo, hi)
-    for (name, v), c in zip(res.extras["var_models"].items(), ["#e6550d", "#3182bd", "#31a354"]):
-        ax.plot(days, v[lo:hi] * 100, color=c, lw=1.1, label=f"VaR 99%: {name}")
-        hit = (-r[lo:hi]) > v[lo:hi]
-        ax.plot(days[hit], -r[lo:hi][hit] * 100, "x", color=c, ms=7)
-    ax.set_xlabel("day (stress regime 2100-2160); crosses mark exceptions")
-    ax.set_ylabel("%")
-    ax.legend(fontsize=7)
+    # 4. VaR around the first stress regime of each series
+    mk = res.extras["market"]
+    fig, axes = plt.subplots(len(mk), 1, figsize=(9, 4 * len(mk)), squeeze=False)
+    for ax, (s, fitted) in zip(axes[:, 0], mk):
+        r = s.r
+        first = next(iter(s.regimes.values()), None)
+        if first is not None and np.any(first):
+            idx = np.flatnonzero(first)
+            lo, hi = max(s.start, idx[0] - 80), min(len(r), idx[-1] + 101)
+            rname = next(iter(s.regimes))
+        else:
+            lo, hi, rname = len(r) - 250, len(r), "last 250 days"
+        days = np.arange(lo, hi) if s.dates is None else np.asarray(s.dates)[lo:hi]
+        ax.plot(days, -r[lo:hi] * 100, color="grey", lw=0.8, label="daily loss")
+        for (name, v), c in zip(fitted.items(), ["#e6550d", "#3182bd", "#31a354"]):
+            ax.plot(days, v[lo:hi] * 100, color=c, lw=1.1, label=f"VaR 99%: {name}")
+            hit = (-r[lo:hi]) > v[lo:hi]
+            ax.plot(days[hit], -r[lo:hi][hit] * 100, "x", color=c, ms=7)
+        ax.set_title(s.name or "synthetic returns", fontsize=10)
+        ax.set_xlabel(f"{'day' if s.dates is None else 'date'} (regime shown: {rname}); crosses mark exceptions")
+        ax.set_ylabel("%")
+        ax.legend(fontsize=7)
     fig.tight_layout()
     fig.savefig(out / "var.png", dpi=130)
     plt.close(fig)
@@ -147,6 +157,7 @@ def write_markdown(res: Result, path: Path, seed: int):
              _md(res.tables["stage_share"], "{:.3f}"), "", "![cycle](cycle_and_staging.png)", "",
              "## ECL", "", _md(res.tables["ecl"].round(3), "{:.3f}"), "", "## LGD", "", _md(res.tables["lgd_segments"], "{:.3f}"),
              "", "![lgd](lgd.png)", "", "## VaR backtests", "", _md(res.tables["var"], "{:.4f}"), "", "![var](var.png)", "",
+             "## Expected shortfall backtests (97.5%)", "", _md(res.tables["es"], "{:.3f}"), "",
              "## Liquidity", "", _md(res.tables["lcr"], "{:.2f}"), "", _md(res.tables["nii"], "{:.1f}"), ""]
     path.write_text("\n".join(lines), encoding="utf-8")
 

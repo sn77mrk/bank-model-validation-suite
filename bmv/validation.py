@@ -65,9 +65,10 @@ def run(seed: int = 0, quick: bool = False) -> tuple[Book, Model, Result]:
     return run_book(book, market_seed=seed, alm_seed=seed)
 
 
-def run_book(book: Book, market_seed: int = 0, alm_seed: int = 0, model_kw: dict | None = None) -> tuple[Book, Model, Result]:
-    """Fit the model on the development window of any `Book` and run every credit test; market and liquidity tests
-    run on the synthetic inputs selected by the seeds."""
+def run_book(book: Book, market_seed: int = 0, alm_seed: int = 0, model_kw: dict | None = None,
+             market_series: list | None = None) -> tuple[Book, Model, Result]:
+    """Fit the model on the development window of any `Book` and run every credit test. Market tests run on
+    `market_series` (real index returns) or, when None, on the synthetic series of `market_seed`."""
     book.validate()
     model = Model.fit(book.obs, book.defaults, dev_end=book.windows.dev_end, **(model_kw or {}))
     res = Result()
@@ -75,7 +76,7 @@ def run_book(book: Book, market_seed: int = 0, alm_seed: int = 0, model_kw: dict
     _stability(book, model, res)
     _staging_and_ecl(book, model, res)
     _lgd(book, model, res)
-    _market(market_seed, res)
+    _market(market_series if market_series is not None else synthetic_market(market_seed), res)
     _liquidity(alm_seed, res)
     _findings(res)
     return book, model, res
@@ -233,36 +234,82 @@ def _lgd(book, model, res):
 
 
 # ----------------------------------------------------------------------------- market risk
-def _market(seed, res):
+@dataclass
+class MarketSeries:
+    """One daily return series to backtest. `regimes` maps a regime name to a boolean mask over the days; days in no
+    regime are 'calm'. `dates` is optional (synthetic series are indexed by day number)."""
+    name: str
+    r: np.ndarray
+    regimes: dict
+    dates: np.ndarray | None = None
+    start: int = 500                       # first backtest day: every model has a full estimation window
+
+
+def synthetic_market(seed: int) -> list:
     r = market.simulate_returns(seed)
-    start = 500
-    models = {"historical simulation (250d)": market.var_historical(r), "normal + EWMA volatility": market.var_normal_ewma(r),
-              "filtered historical simulation": market.var_fhs(r)}
-    rows = []
-    for name, v in models.items():
-        h = market.exceptions(r, v, start)
-        n, x = len(h), int(h.sum())
-        _, p_pof = st.kupiec_pof(x, n, 0.01)
-        _, p_ind = st.christoffersen_independence(h)
-        _, p_cc = st.christoffersen_cc(h, 0.01)
-        last = h[-250:]
-        worst = max(int(h[i:i + 250].sum()) for i in range(0, n - 249))
-        zone = st.basel_zone(worst)
-        loss = -r[start:][h == 1]
-        sev = float(np.mean(loss / v[start:][h == 1])) if x else float("nan")
-        stress_x = int(h[2100 - start:2160 - start].sum())
-        rag = "green" if p_cc > 0.05 else "amber" if p_cc > 0.01 else "red"
-        rows.append({"model": name, "days": n, "exceptions": x, "rate_%": 100 * x / n, "expected": 0.01 * n,
-                     "kupiec_p": p_pof, "independence_p": p_ind, "cond_coverage_p": p_cc,
-                     "worst_250d_exceptions": worst, "basel_zone_worst_250d": zone, "avg_loss_over_VaR": sev,
-                     "stress_window_exceptions": stress_x, "rag": rag})
-        res.add("Market risk", f"99% 1-day VaR backtest: {name}", "exceptions (rate); conditional coverage p",
-                f"{x} of {n} ({100*x/n:.2f}%, expected 1.00%); p = {p_cc:.4f}; worst 250d {worst} = {zone}",
-                "green p > 5%, amber p > 1%", rag)
+    stress = np.zeros(len(r), dtype=bool)
+    stress[2100:2160] = True
+    return [MarketSeries("", r, {"stress (days 2100-2159)": stress})]
+
+
+def _market(series: list, res):
+    rows, es_rows = [], []
+    for s in series:
+        r, start = s.r, s.start
+        prefix = f" {s.name}" if s.name else ""
+        regimes = {k: np.asarray(m, dtype=bool)[start:] for k, m in s.regimes.items()}
+        calm = ~np.any(np.vstack(list(regimes.values())), axis=0) if regimes else np.ones(len(r) - start, dtype=bool)
+        sigma = market.ewma_vol(r)
+        fitted = {}
+        for name, (fvar, fes) in market.MODELS.items():
+            v = fvar(r)
+            fitted[name] = v
+            h = market.exceptions(r, v, start)
+            n, x = len(h), int(h.sum())
+            _, p_pof = st.kupiec_pof(x, n, 0.01)
+            _, p_ind = st.christoffersen_independence(h)
+            _, p_cc = st.christoffersen_cc(h, 0.01)
+            worst = max(int(h[i:i + 250].sum()) for i in range(0, n - 249))
+            zone = st.basel_zone(worst)
+            loss = -r[start:][h == 1]
+            sev = float(np.mean(loss / v[start:][h == 1])) if x else float("nan")
+            rag = "green" if p_cc > 0.05 else "amber" if p_cc > 0.01 else "red"
+            row = {"series": s.name or "synthetic", "model": name, "days": n, "exceptions": x, "rate_%": 100 * x / n,
+                   "expected": 0.01 * n, "kupiec_p": p_pof, "independence_p": p_ind, "cond_coverage_p": p_cc,
+                   "worst_250d_exceptions": worst, "basel_zone_worst_250d": zone, "avg_loss_over_VaR": sev}
+            for k, m in {**regimes, "calm": calm}.items():
+                row[f"days_{k}"] = int(m.sum())
+                row[f"exceptions_{k}"] = int(h[m].sum())
+                row[f"rate_%_{k}"] = 100 * float(h[m].mean()) if m.any() else float("nan")
+            row["rag"] = rag
+            rows.append(row)
+            res.add("Market risk", f"99% 1-day VaR backtest{prefix}: {name}", "exceptions (rate); conditional coverage p",
+                    f"{x} of {n} ({100*x/n:.2f}%, expected 1.00%); p = {p_cc:.4f}; worst 250d {worst} = {zone}",
+                    "green p > 5%, amber p > 1%", rag)
+            # expected shortfall 97.5% (the FRTB measure): Acerbi-Szekely Z2 per 250-day block and McNeil-Frey
+            v975, es = fvar(r, level=0.975), fes(r)
+            L = -r[start:]
+            blocks = [(i, min(i + 250, len(L))) for i in range(0, len(L) - 249, 250)]
+            z2 = [st.acerbi_szekely_z2(L[a:b], v975[start:][a:b], es[start:][a:b]) for a, b in blocks]
+            z2_all = st.acerbi_szekely_z2(L, v975[start:], es[start:])
+            mf_mean, mf_p, mf_n = st.mcneil_frey(L, v975[start:], es[start:], sigma[start:])
+            worst_z2 = float(min(z2))
+            n_red = sum(st.as_zone(z) == "red" for z in z2)
+            n_flag = sum(st.as_zone(z) != "green" for z in z2)
+            p_blocks = float(sps.binom.sf(n_flag - 1, len(z2), 0.05))    # many blocks: one yellow by chance is normal
+            es_rag = "red" if mf_p < 0.01 or n_red > 0 else "amber" if mf_p < 0.05 or p_blocks < 0.05 else "green"
+            es_rows.append({"series": s.name or "synthetic", "model": name, "Z2_full_sample": z2_all,
+                            "Z2_worst_250d": worst_z2, "blocks": len(z2), "blocks_yellow": sum(st.as_zone(z) == "yellow" for z in z2),
+                            "blocks_red": n_red, "mcneil_frey_mean_residual": mf_mean, "mcneil_frey_p": mf_p,
+                            "exceedances_97.5": mf_n, "p_yellow_blocks_by_chance": p_blocks, "rag": es_rag})
+            res.add("Market risk", f"97.5% ES backtest{prefix}: {name}", "Acerbi-Szekely Z2 (worst 250d); McNeil-Frey p",
+                    f"Z2 {z2_all:+.2f} full sample, worst block {worst_z2:+.2f}; {n_flag} of {len(z2)} blocks yellow or red "
+                    f"({n_red} red); MF p = {mf_p:.3f}",
+                    "red: a 250d block with Z2 <= -1.80 or MF p < 1%; amber: more yellow blocks than chance (binomial p < 5%) "
+                    "or MF p < 5%", es_rag)
+        res.extras.setdefault("market", []).append((s, fitted))
     res.tables["var"] = pd.DataFrame(rows)
-    res.extras["returns"] = r
-    res.extras["var_models"] = models
-    res.extras["var_start"] = start
+    res.tables["es"] = pd.DataFrame(es_rows)
 
 
 # ----------------------------------------------------------------------------- liquidity / ALM
