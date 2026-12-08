@@ -133,6 +133,9 @@ def figures(book, model, res: Result, out: Path):
         else:
             lo, hi, rname = len(r) - 250, len(r), "last 250 days"
         days = np.arange(lo, hi) if s.dates is None else np.asarray(s.dates)[lo:hi]
+        if first is not None and np.any(first[lo:hi]):
+            span = np.flatnonzero(first[lo:hi])
+            ax.axvspan(days[span[0]], days[span[-1]], color="#fdd0a2", alpha=0.35, lw=0, label=rname)
         ax.plot(days, -r[lo:hi] * 100, color="grey", lw=0.8, label="daily loss")
         for (name, v), c in zip(fitted.items(), ["#e6550d", "#3182bd", "#31a354"]):
             ax.plot(days, v[lo:hi] * 100, color=c, lw=1.1, label=f"VaR 99%: {name}")
