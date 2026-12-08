@@ -66,9 +66,10 @@ def run(seed: int = 0, quick: bool = False) -> tuple[Book, Model, Result]:
 
 
 def run_book(book: Book, market_seed: int = 0, alm_seed: int = 0, model_kw: dict | None = None,
-             market_series: list | None = None) -> tuple[Book, Model, Result]:
+             market_series: list | None = None, liquidity=None) -> tuple[Book, Model, Result]:
     """Fit the model on the development window of any `Book` and run every credit test. Market tests run on
-    `market_series` (real index returns) or, when None, on the synthetic series of `market_seed`."""
+    `market_series` (real index returns) or, when None, on the synthetic series of `market_seed`; liquidity tests run
+    on published figures (`liquidity`, a pillar3.LiquidityInput) or, when None, on the toy balance sheet."""
     book.validate()
     model = Model.fit(book.obs, book.defaults, dev_end=book.windows.dev_end, **(model_kw or {}))
     res = Result()
@@ -77,7 +78,10 @@ def run_book(book: Book, market_seed: int = 0, alm_seed: int = 0, model_kw: dict
     _staging_and_ecl(book, model, res)
     _lgd(book, model, res)
     _market(market_series if market_series is not None else synthetic_market(market_seed), res)
-    _liquidity(alm_seed, res)
+    if liquidity is not None:
+        _liquidity_published(liquidity, res)
+    else:
+        _liquidity(alm_seed, res)
     _findings(res)
     return book, model, res
 
@@ -337,6 +341,56 @@ def _liquidity(seed, res):
     res.tables["nii"] = pd.DataFrame({"shock_bp": [200, -200], "delta_NII": [up, dn]})
     res.add("Interest-rate risk", "Repricing-gap change in 12-month NII for a parallel +/-200 bp shock", "delta NII (currency units)",
             f"{up:+.0f} / {dn:+.0f}", "information: liability-sensitive balance sheet (loss when rates rise)", "info")
+
+
+def _liquidity_published(liq, res):
+    """Sanity comparison against one bank's published LIQ1 / IRRBB1 figures. This recomputes the ratio from the
+    published aggregates; it cannot reproduce or validate the bank's own balance sheet."""
+    from .data import pillar3 as p3
+    probs = p3.check_liq1(liq.liq1)
+    res.add("Liquidity", "Transcription check: LIQ1 rows add up to the template totals", "problems found",
+            "none" if not probs else "; ".join(probs), "green when the template's own arithmetic holds",
+            "green" if not probs else "red")
+    published = float(liq.liq1.weighted["23"]) / 100.0
+    base = p3.recompute_lcr(liq.liq1)
+    gap = 100 * (base["lcr"] - published)
+    res.add("Liquidity", f"Recomputed LCR vs published ({liq.source})", "HQLA / net outflows from the template rows",
+            f"{base['lcr']*100:.0f}% recomputed vs {published*100:.0f}% published ({gap:+.1f} pp)",
+            "green within 5 pp (averages of month-end values: an exact match is not expected), amber within 15 pp",
+            "green" if abs(gap) < 5 else "amber" if abs(gap) < 15 else "red",
+            "A consistency check of the method on public aggregates; it does not validate the bank.")
+    stressed = p3.recompute_lcr(liq.liq1, retail_mult=1.5, wholesale_mult=1.25, hqla_haircut=0.05)
+    res.add("Liquidity", "LCR under my stress (retail run-off x1.5, wholesale x1.25, HQLA -5%)", "recomputed LCR",
+            f"{stressed['lcr']*100:.0f}%", "regulatory minimum 100%; internal buffer 120% (my assumption)",
+            "green" if stressed["lcr"] >= 1.2 else "amber" if stressed["lcr"] >= 1.0 else "red")
+    run = p3.implied_runoff(liq.liq1)
+    res.tables["runoff"] = run
+    if len(run):
+        off = run[~run.within_basel_range]
+        res.add("Liquidity", "Implied run-off rates (weighted / unweighted) inside the Basel III ranges", "rows outside",
+                f"{len(off)} of {len(run)}" + (f": {', '.join(off.item)}" if len(off) else ""),
+                "information: rates outside the range point to a transcription error or a national option",
+                "green" if off.empty else "amber")
+    rows = [{"case": "published (row 23)", "lcr": published}, {"case": "recomputed", **base},
+            {"case": "stress: retail x1.5, wholesale x1.25, HQLA -5%", **stressed}]
+    if liq.sector_lcr is not None and len(liq.sector_lcr):
+        last = liq.sector_lcr.iloc[-1]
+        rows.append({"case": f"banking sector, KNF ({last['date']})", "lcr": float(last["lcr_percent"]) / 100})
+        res.add("Liquidity", "Bank LCR compared with the Polish banking-sector LCR (KNF)", "published bank vs sector",
+                f"{published*100:.0f}% vs {float(last['lcr_percent']):.0f}%", "information", "info")
+    res.tables["lcr"] = pd.DataFrame(rows)
+    if liq.irrbb is not None:
+        irr, tier1 = liq.irrbb
+        o = p3.outlier_tests(irr, tier1)
+        res.tables["nii"] = irr
+        res.add("Interest-rate risk", "Supervisory outlier test on published delta EVE", "worst decline / Tier 1",
+                f"{o['eve_share_tier1']*100:.1f}% ({o['eve_scenario']})", f"EBA outlier threshold {p3.SOT_EVE:.0%} of Tier 1",
+                "red" if o["eve_share_tier1"] > p3.SOT_EVE else "amber" if o["eve_share_tier1"] > 0.8 * p3.SOT_EVE else "green")
+        res.add("Interest-rate risk", "Supervisory outlier test on published delta NII", "worst decline / Tier 1",
+                f"{o['nii_share_tier1']*100:.1f}%", f"EBA large-decline threshold {p3.SOT_NII:.0%} of Tier 1",
+                "red" if o["nii_share_tier1"] > p3.SOT_NII else "green")
+    else:
+        res.tables["nii"] = pd.DataFrame()
 
 
 # ----------------------------------------------------------------------------- findings
