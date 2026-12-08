@@ -1,52 +1,159 @@
 # bank-model-validation-suite
 
-**Independent validation of bank risk models on synthetic data**: an IFRS 9 expected credit loss model for a lease book
-(PD term structure, staging, LGD, EAD, scenarios), three VaR models with backtests, and a liquidity coverage / repricing-gap check.
-The output is what a model validation team hands back: tests with traffic lights, a findings log with recommendations,
-and an Excel workbook, all produced by one command.
+**Independent validation of bank risk models, built to run on public data (Freddie Mac loans, index returns, published
+Pillar 3 figures), with a synthetic test bench that checks the tests find what they should.** An IFRS 9 expected credit
+loss model (PD term structure, staging, LGD, EAD, scenarios), three VaR / expected shortfall models with backtests, and a
+liquidity coverage and interest-rate risk check. The output is what a model validation team hands back: tests with
+traffic lights, a findings log with recommendations, and an Excel workbook, all produced by one command.
 
-> **Everything here is synthetic.** The loan book, the ratings, the credit cycle, the returns and the balance sheet are simulated
-> by `bmv/synth.py`, `bmv/market.py` and `bmv/alm.py`. This is not a bank's data and not a bank's methodology. The truth is planted
-> (a benign development window followed by a recession, lower recoveries in a downturn, a volatility regime the VaR models have not
-> seen), so the validation can be checked against what it should find. Traffic-light thresholds are my assumptions for this exercise.
-> I have no work experience in a bank's model risk team; this is a miniature of the *method*, built to learn it.
+> **Status of the public-data run: TBD.** The code, the loaders and the definitions are in place and tested on fake files
+> in the real layouts; the numbers in "Results on public data" are filled only from my own run on the downloaded files.
+> Until then every number in this README comes from the synthetic test bench, and says so.
+>
+> Thresholds are my assumptions for this exercise. I have no work experience in a bank's model risk team; this is a
+> miniature of the *method*, built to learn it.
+
+## Two modes
+
+| | synthetic test bench | public data |
+|---|---|---|
+| credit book | simulated amortising leases with a planted credit cycle (`bmv/synth.py`) | Freddie Mac Single-Family Loan-Level Dataset, sample files, vintages 1999-2012 (`bmv/data/freddie.py`) |
+| market | one simulated GARCH-t series with a planted stress episode (`bmv/market.py`) | S&P 500 and WIG20 daily closes, at least 10 years including 2008, 2020 and 2022 (`bmv/data/market_data.py`) |
+| liquidity | toy balance sheet with Basel III categories (`bmv/alm.py`) | one bank's Pillar 3 LIQ1 and IRRBB1 templates, optionally the KNF sector LCR (`bmv/data/pillar3.py`) |
+| what a red light means | the planted flaw was found (asserted by tests) | what the data shows; nothing is planted and nothing is tuned until it turns green |
+| command | `./run_all_mac.sh` -> `results/` | `./run_real_mac.sh` -> `results_real/` |
+| in CI | yes | no (data are not redistributed); the same pipeline runs in CI on fake files in the real layouts |
+
+Both modes go through the same `Book` data contract (`bmv/book.py`): a loan x quarter panel, one row per default, and the
+validation windows. The model and the validation never look at calendar dates or at the data source.
 
 ## What it does
 
 | area | file | what is built and what is tested |
 |---|---|---|
-| Synthetic book | `bmv/synth.py`, `bmv/migrations.py` | amortising leases (annuity schedule, three segments), quarterly rating migration with a Belkin-Suchower-Forest credit-cycle factor, absorbing default, 30-days-past-due flag, loss given default from a Beta distribution that depends on segment and on the cycle; workouts take 4 quarters, so recent defaults have no final LGD yet |
-| IFRS 9 model | `bmv/ifrs9.py` | transition matrix estimated by counting (development window q0-15), point-in-time version through a credit-cycle nowcast from the latest default rate, 12-month and lifetime PD, staging (significant increase in credit risk: lifetime PD ratio and absolute rise, plus a 30-day backstop), LGD by segment and a downturn-aware challenger, EAD from the schedule, probability-weighted ECL over base / downside / upside |
-| PD validation | `bmv/validation.py`, `bmv/stats.py` | discrimination (Gini with bootstrap interval), calibration by grade and overall with a **correlation-aware** test (Vasicek quantiles) plus a materiality rule, rating-distribution stability (PSI), transition-matrix homogeneity (chi-square per row) |
+| IFRS 9 model | `bmv/ifrs9.py` | transition matrix estimated by counting on the development window, point-in-time version through a credit-cycle nowcast from the latest default rate, 12-month and lifetime PD, staging (significant increase in credit risk: lifetime PD ratio and absolute rise, plus a 30-day backstop), LGD by segment and a downturn-aware challenger, EAD from the schedule, probability-weighted ECL over base / downside / upside |
+| PD validation | `bmv/validation.py`, `bmv/stats.py` | discrimination (Gini with bootstrap interval), calibration by grade and overall with a **correlation-aware** test (Vasicek quantiles) plus a materiality rule, Jeffreys intervals, rating-distribution stability (PSI), transition-matrix homogeneity (chi-square per row) |
 | Staging and ECL | `bmv/validation.py` | does stage 2 really default more than stage 1; coverage ratio over the cycle; scenario and threshold sensitivity |
 | LGD validation | `bmv/validation.py` | predicted vs realised on **completed** workouts only (no censoring bias), by segment and by quarter, challenger with a downturn term, rank correlation |
-| Market risk | `bmv/market.py`, `bmv/stats.py` | historical simulation, normal with EWMA volatility, filtered historical simulation; Kupiec, Christoffersen independence and conditional coverage, Basel traffic light, size of the exceedances |
-| Liquidity and IRRBB | `bmv/alm.py` | Basel III LCR with haircuts and the 40% / 15% caps and the 75% inflow cap; repricing-gap estimate of the change in net interest income for +/-200 bp |
-| Report | `bmv/report.py` | `results/validation_report.xlsx` (sheet per area, red / amber / green fills), `results/REPORT.md`, four figures, `metrics.json`, findings log |
+| Market risk | `bmv/market.py`, `bmv/stats.py` | historical simulation, normal with EWMA volatility, filtered historical simulation; VaR 99%: Kupiec, Christoffersen independence and conditional coverage, Basel traffic light, exceptions by regime (crisis vs calm); **ES 97.5%**: Acerbi-Szekely Z2 per 250-day block and the McNeil-Frey exceedance-residual test |
+| Liquidity and IRRBB | `bmv/alm.py`, `bmv/data/pillar3.py` | Basel III LCR with haircuts, the 40% / 15% caps and the 75% inflow cap; on published figures: the template's own totals as a transcription check, LCR recomputed and stressed, implied run-off rates against Basel ranges, EBA supervisory outlier tests on delta EVE and delta NII |
+| Report | `bmv/report.py` | `validation_report.xlsx` (sheet per area, red / amber / green fills), `REPORT.md`, figures, `metrics.json`, findings log |
 
 ## Run it
 
 ```bash
-./run_all_mac.sh                       # venv, tests (about 10 s), validation (a few seconds), results/
-python scripts/run_validation.py --quick --out results/_scratch   # small book, smoke test
+./run_all_mac.sh                       # synthetic: venv, tests, validation -> results/
+./run_real_mac.sh                      # public data: checks data/raw/, tests, validation -> results_real/
+python scripts/run_validation.py --quick --out results/_scratch   # small synthetic book, smoke test
 ```
+
+The first public-data run with the windows still `TBD` in `data/config.yml` stops after writing
+`results_real/default_rate_series.csv` and a suggested window choice. Look at the series, write the three quarters into
+the config, and run again.
+
+## Data sources (public-data mode)
+
+How to download each file, the expected names and what goes where: [`data/README.md`](data/README.md).
+
+| source | what | where it goes | version / download date |
+|---|---|---|---|
+| Freddie Mac Single-Family Loan-Level Dataset, sample files (Clarity Data Intelligence, registration required) | origination + monthly performance, vintages 1999-2012 | `data/raw/freddie/` | TBD (parser follows the general user guide, July 2026 edition) |
+| FRED `UNRATE` | US unemployment rate, monthly: credit-cycle proxy for the LGD challenger | `data/raw/macro/UNRATE.csv` | TBD |
+| Stooq (API key) or Yahoo Finance / FRED | S&P 500 and WIG20 daily closes | `data/raw/market/` | TBD |
+| one bank's Pillar 3 disclosure | EU LIQ1 and EU IRRBB1 templates, transcribed by hand to CSV | `data/raw/alm/` | TBD |
+| KNF monthly banking-sector data | sector LCR, for comparison only | `data/raw/alm/knf_lcr.csv` | TBD |
+
+Every run records a SHA-256 prefix of each input file in the report (sheet "Data sources"), so a result can be tied to
+the exact files without publishing them.
+
+## Definitions (public-data mode)
+
+Fixed in `bmv/data/freddie.py` before any validation window was looked at; not tuned afterwards.
+
+- **Default**: the first month with 90+ days past due, REO acquisition (`RA`), or a credit-event zero-balance code
+  (02 third-party sale, 03 short sale or charge-off, 09 REO disposition, 15 whole-loan sale). Default is absorbing.
+- **Grade** (7 grades + default): there are no internal ratings, so the grade is derived:
+  `min(6, FICO points + LTV points + delinquency points)`, with FICO at origination (>= 780: 0, 740-779: 1, 700-739: 2,
+  660-699: 3, 620-659: 4, < 620: 5, missing: 4), the estimated current LTV from the performance file (falling back to the
+  original LTV; <= 80: 0, 80-95: 1, 95-105: 2, > 105: 3) and delinquency at quarter end (30 days: +2, 60 days: +3).
+  Grades migrate through house prices (current LTV) and arrears, so a transition matrix exists.
+- **Segment**: investor (occupancy investment or second home), purchase (owner-occupied, purchase loan), refinance
+  (owner-occupied, cash-out or no-cash-out refinance).
+- **EAD**: unpaid principal balance at the start of the default quarter; the ECL uses the annuity schedule on the current
+  balance over the remaining term (up to 120 quarters).
+- **LGD**: on completed workouts only. A credit-event zero balance gives `-Actual Loss / EAD` (clipped to [0, 1]); a
+  defaulted loan that later pays off in full gives 0 (cure); anything still open is censored and left out. Censoring
+  matters: defaults near the end of the panel are resolved only if they resolve fast, and fast resolutions are
+  usually cures or small losses, so the latest quarters' realised LGD is biased down and is read with that in mind.
+- **Quarterly aggregation**: the state of a loan in a quarter is its last monthly record in that quarter; the outcome of
+  a quarter is a default if any month in it has a default event; quarters that end in prepayment or in the end of the
+  data are censored (dropped), not counted as survivals.
+- **Windows**: chosen from the observed default-rate series (development before the stress, stress, recovery) and
+  written into `data/config.yml`; the rest of the design follows from three quarters (`Windows.from_key_quarters`). Every
+  out-of-time window ends at least 12 months before the last observed quarter, so 12-month outcomes are fully observed.
+- **Credit-cycle proxy**: US unemployment rate, quarterly mean, standardised with the development window's mean and
+  standard deviation only (no look-ahead), sign flipped so that a negative value is a downturn.
+- **Market regimes**: fixed date ranges in `data/config.yml` (2008 financial crisis, 2020 COVID crash, 2022 rate shock);
+  every other day counts as calm.
 
 ## Design choices (and why)
 
-- **Out-of-time, not random split.** The development window is quarters 0-15; the validation windows are 16-19 (recession) and 20-23 (recovery) and an in-sample window 12-15 as a control. Reference dates are chosen so that 12-month outcomes are fully observed.
-- **Correlated defaults.** An exact binomial test rejects almost always when a systematic shock moves the whole portfolio. The calibration light is the worse of a Vasicek-quantile test (asset correlation 0.12 assumed in the test, 0.15 in the simulation) and a materiality rule (observed / predicted within a factor of 2).
-- **Honest LGD sample.** Only defaults whose workout has finished are used; using recent defaults would bias LGD downwards.
-- **Components, not only the total.** PD, staging, LGD and EAD are validated separately; the ECL is a combination and is checked for sensitivity.
-- **No leakage of the truth.** The model never sees the simulated credit cycle except through the default rate it observes (the LGD challenger uses the credit cycle at the quarter of default as a macro proxy, as a bank would use an economic series).
-- **Everything deterministic** (seeded), covered by tests that check the planted flaws are found and that the in-sample control is clean.
+- **Out-of-time, not random split.** The model is fitted on the development window only; validation windows come after
+  it, with an in-sample window inside the development period as a control.
+- **Correlated defaults.** An exact binomial test rejects almost always when a systematic shock moves the whole portfolio.
+  The calibration light is the worse of a Vasicek-quantile test (asset correlation 0.12) and a materiality rule
+  (observed / predicted within a factor of 2).
+- **Honest LGD sample.** Only defaults whose workout has finished are used, with the actual completion date
+  (`resolved_q`) rather than an assumed workout length.
+- **Components, not only the total.** PD, staging, LGD and EAD are validated separately; the ECL is a combination and is
+  checked for sensitivity.
+- **Expected shortfall as well as VaR.** VaR backtests count exceptions; they do not see how large the tail losses are.
+  Z2 is judged on 250-day blocks (the horizon its critical values were derived for), and one yellow block among many is
+  treated as chance unless more blocks are flagged than a binomial count would allow.
+- **Public liquidity figures are a sanity check, not a validation.** A recomputation from published aggregates can show
+  that the method and the transcription are consistent; it cannot reproduce or validate the bank's balance sheet.
+- **Everything deterministic** (seeded); the real-data pipeline is checked to give byte-identical output for the same
+  files.
 
 ## Tests
 
-`pytest -q` (47 tests): migration matrices (stochastic rows, absorbing default, monotone in the cycle, averaging over the cycle recovers the through-the-cycle matrix); simulator (annuity schedule, defaulted loans leave the book, LGD in [0, 1] and higher in a downturn, determinism); statistics (Kupiec against the formula, Christoffersen on clustered vs spread hits, Basel table 0-4 green / 5-9 yellow / 10+ red, Gini on known cases, PSI, Vasicek quantiles, interval edges); IFRS 9 (nowcast recovers a known cycle, dpd30 backstop, lifetime ECL at least 12-month ECL, ECL linear in LGD, scenario weights add up, zero balance gives zero ECL); VaR (no look-ahead, correct model passes Kupiec); LCR (caps, haircuts, inflow cap); validation (planted flaws found, no false alarm in sample, deterministic, report files written).
+`pytest -q` (69 tests; 2 more run only when `data/raw/` has files). Migration matrices, simulator, statistics (Kupiec,
+Christoffersen, Basel table, Gini, PSI, Vasicek, Jeffreys, Acerbi-Szekely Z2 and McNeil-Frey on a correct and on an
+understated model), IFRS 9 (nowcast, backstop, lifetime vs 12-month ECL, scenario weights), VaR and ES forecasts (no
+look-ahead, ES above VaR), LCR (caps, haircuts, inflow cap), the `Book` contract, the Freddie Mac parser on hand-made
+rows (layout mismatch fails loudly, default / grade / segment / LGD / censoring rules), the index and Pillar 3 loaders
+(holidays dropped not filled, template totals, outlier tests), the synthetic validation (planted flaws found, no false
+alarm in sample, deterministic, report files written) and an end-to-end run of `scripts/run_real.py` on fake files in
+the real layouts (window suggestion, no loan identifier in any output, identical output on a second run). CI runs
+`ruff` and the tests on Python 3.10, 3.12 and 3.13, offline, and checks that the committed `results/metrics.json` is
+reproduced.
 
-## Results
+## Results on public data
 
-Seed 0 (`python scripts/run_validation.py`, about 3 seconds). The run is deterministic (seeded); `metrics.json` was byte-identical in two separate environments. Full output with all tables and figures: `results/REPORT.md`, `results/validation_report.xlsx`. All numbers are from synthetic data with planted flaws; they show that the tests find what was planted, not how any real model behaves.
+Filled only from my run of `./run_real_mac.sh` on the downloaded files. Full output: `results_real/REPORT.md`,
+`results_real/validation_report.xlsx`.
+
+| item | result |
+|---|---|
+| panel: loans, loan-quarters, defaults, completed workouts | TBD |
+| windows (development / stress / recovery) and why | TBD |
+| PD calibration in the stress window: observed vs predicted 12-month default rate (TTC, PiT) | TBD |
+| PD calibration in the recovery window | TBD |
+| in-sample control | TBD |
+| discrimination (Gini) in-sample / stress / recovery | TBD |
+| transition-matrix stability, development vs stress | TBD |
+| stage 2 vs stage 1 realised default rate | TBD |
+| ECL coverage before and during the stress | TBD |
+| LGD: realised minus predicted on completed out-of-time workouts, segment model and challenger | TBD |
+| VaR 99% and ES 97.5%, S&P 500 and WIG20: exceptions, crisis vs calm, Z2, McNeil-Frey | TBD |
+| LCR recomputed vs published, under stress; IRRBB outlier tests | TBD |
+| findings log | TBD |
+
+## Results on the synthetic test bench
+
+Seed 0 (`python scripts/run_validation.py`, a few seconds). Deterministic; CI checks that `results/metrics.json` is
+reproduced. Full output: `results/REPORT.md`, `results/validation_report.xlsx`. These numbers show that the tests find
+what was planted, not how any real model behaves.
 
 | item | result (seed 0) |
 |---|---|
@@ -60,26 +167,51 @@ Seed 0 (`python scripts/run_validation.py`, about 3 seconds). The run is determi
 | LGD: realised minus predicted on 2,158 completed workouts | segment mean +16.4 pp (red); downturn-aware challenger +8.5 pp (red), slope estimated 0.044 against 0.10 planted |
 | VaR 99% 1-day, 2,500 days: exceptions (Kupiec p / conditional-coverage p) | historical simulation 47 (0.0001 / 0.0001, red); normal + EWMA 45 (0.0003 / 0.0014, red); filtered historical simulation 32 (0.177 / 0.295, green) |
 | LCR and interest-rate risk | LCR 132% base and 93% in stress (red); change in 12-month NII -40.1 for +200 bp and +40.1 for -200 bp (toy units) |
-| Findings log | 10 findings: 8 High, 2 Medium; 26 tests: 14 green, 2 amber, 8 red, 2 info |
+| ES 97.5%, 10 blocks of 250 days: Acerbi-Szekely Z2 worst block; McNeil-Frey p | historical simulation -2.52, 2 blocks red; p 0.024 (red); normal + EWMA -1.14; p 0.001 (red); filtered historical simulation -0.73; p 0.229 (green) |
+| Findings log | 12 findings: 10 High, 2 Medium; 29 tests: 15 green, 2 amber, 10 red, 2 info |
 
-What the numbers say, in one paragraph: the PD model fitted on a benign window is clearly under-predicting in the recession (through-the-cycle and point-in-time alike, because the nowcast reacts one quarter late), then the point-in-time version over-predicts in the recovery; segment-average LGD ignores that recoveries fall in a downturn; historical simulation and the normal model with EWMA volatility are exceeded far more often than 1% (only 6 of 47 and 1 of 45 exceptions fall in the planted stress episode, so the main causes are volatility clustering and fat tails; the filtered historical simulation is not rejected); the liquidity buffer is adequate in the base case and not in the stress case. The flaws are planted in `bmv/synth.py` and `bmv/market.py`; `tests/test_validation_report.py` asserts that the recession PD miss, the LGD gap and the historical-simulation VaR failure are found, that filtered historical simulation passes, and that the in-sample control is clean.
+The flaws are planted in `bmv/synth.py` and `bmv/market.py`; `tests/test_validation_report.py` asserts that the
+recession PD miss, the LGD gap and the historical-simulation VaR failure are found, that filtered historical simulation
+passes, and that the in-sample control is clean. Of the 47 historical-simulation exceptions only 6 fall in the planted
+stress episode, so the main causes are volatility clustering and fat tails.
 
 ## Limitations (say these before an interviewer does)
 
-- Synthetic and cleaner than reality: the book is simple (one product type, one rating scale, no collateral valuation model, no prepayment, no cures, no forward-looking macro model beyond a one-factor nowcast).
-- The model uses the same Vasicek structure as the simulator (with a different correlation), so the PD model is closer to the truth than any real model is to reality.
-- The weak identification of the downturn LGD slope on a benign development window is a *feature of the exercise*; in practice it is solved with external downturn data or a regulatory floor.
-- Thresholds (traffic lights, materiality factor 2, scenario weights 60 / 25 / 15, the SICR rule) are mine, not a bank's policy and not IFRS 9 requirements.
-- The VaR data are simulated returns of one risk factor; no portfolio, no liquidity horizons, no expected shortfall backtest beyond the exceedance size.
-- The LCR balance sheet and run-off rates are a toy based on the standard Basel III categories; the repricing gap is a first-order estimate with no basis risk or optionality.
-- I have not worked in model risk; the report format is what I understand a validation report to contain, not what a specific bank uses.
+- **US mortgages instead of leases.** The public credit data are US residential mortgages bought or guaranteed by
+  Freddie Mac: long-dated, collateralised, with prepayment, cures and modifications. They are not a European lease book
+  and not a bank's whole portfolio, and the sample files are a random subset of the full dataset.
+- **No internal ratings.** Grades are derived from FICO at origination, estimated current LTV and arrears; a bank's
+  rating model would use far more information and refreshed scores.
+- **The model family is simple**: one-factor migration matrix, segment LGD, a one-factor nowcast. On public data it is
+  validated as it is, with red lights reported, not tuned until green.
+- **Public aggregate liquidity data.** LIQ1 shows averages of month-end values and no level 1 / level 2 split of HQLA;
+  the recomputation is a consistency check and cannot reproduce the bank's balance sheet or its internal stress tests.
+  The repricing-gap model of the synthetic bench has no basis risk or optionality.
+- **Index returns are not a trading book**: one risk factor per series, no portfolio, no liquidity horizons.
+- **My thresholds.** Traffic lights, materiality factor 2, scenario weights 60 / 25 / 15, the SICR rule, the 120% internal
+  LCR buffer and the liquidity stress multipliers are mine, not a bank's policy and not IFRS 9 or CRR requirements
+  (the Basel traffic light, the Acerbi-Szekely critical values and the EBA outlier thresholds are taken from their sources).
+- **No bank experience.** I have not worked in model risk; the report format is what I understand a validation report to
+  contain, not what a specific bank uses.
+
+## Data and licence
+
+- **Not redistributed:** raw Freddie Mac files, anything loan-level derived from them (panels, default lists, LGD by
+  loan), the index price files and the transcribed Pillar 3 / KNF figures. `data/raw/` is git-ignored. Freddie Mac
+  allows free use of the dataset for non-commercial, academic and research purposes; redistribution needs a licence.
+  Read the current terms on the Freddie Mac site before publishing anything derived from it.
+- **Committed:** code, tests, the synthetic results, and from the public-data run only aggregate tables, figures and the
+  findings log (`results_real/`), with file hashes instead of the files.
+- **To reproduce:** follow `data/README.md` to download the same files, check the hashes in the "Data sources" sheet,
+  then run `./run_real_mac.sh`.
 
 ## Layout
 
 ```
-bmv/            migrations.py  synth.py  ifrs9.py  stats.py  validation.py  market.py  alm.py  report.py
-scripts/        run_validation.py  publish_to_github.sh
-tests/          one file per area (47 tests)
-ci/ci.yml       copied to .github/workflows/ci.yml when you publish
-run_all_mac.sh  venv + tests + validation
+bmv/            book.py  migrations.py  synth.py  ifrs9.py  stats.py  validation.py  market.py  alm.py  report.py
+bmv/data/       freddie.py  market_data.py  pillar3.py          (real-data loaders)
+data/           README.md (download steps)  config.yml  raw/ (git-ignored)
+scripts/        run_validation.py (synthetic)  run_real.py (public data)  publish_to_github.sh
+tests/          one file per area; fake_public_data.py writes fake files in the real layouts
+run_all_mac.sh  run_real_mac.sh
 ```
