@@ -41,7 +41,7 @@ class Model:
 
     # ------------------------------------------------------------------ fitting
     @classmethod
-    def fit(cls, obs: pd.DataFrame, defaults: pd.DataFrame, dev_end: int = DEV_END, **kw) -> "Model":
+    def fit(cls, obs: pd.DataFrame, defaults: pd.DataFrame, dev_end: int = DEV_END, **kw) -> Model:
         dev = obs[obs.q <= dev_end]
         _, P = estimate_matrix(dev.grade.to_numpy(), dev.next_grade.to_numpy())
         m = cls(P=P, **kw)
@@ -123,7 +123,7 @@ class Model:
         df = (1.0 + rate_q[:, None]) ** (-steps)
         mask = steps <= horizon[:, None]
         total = np.zeros(n)
-        for name, (shift, weight) in scenarios.items():
+        for shift, weight in scenarios.values():
             Q = path_products(self.P, self.z_path(z_now, self.max_term, shift), self.rho)
             marg = np.diff(Q[:, :, K], axis=0)                      # (max_term, K+1): marginal default in step h by start grade
             m = marg[:, grade].T                                     # (n, max_term)

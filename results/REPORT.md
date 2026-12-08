@@ -1,6 +1,6 @@
 # Validation report (synthetic data)
 
-Seed 0. Everything is simulated; thresholds are the author's assumptions. Traffic lights: {'green': 14, 'red': 8, 'amber': 2, 'info': 2}.
+Seed 0. Everything is simulated; thresholds are the author's assumptions. Traffic lights: {'green': 15, 'red': 10, 'amber': 2, 'info': 2}.
 
 ## Summary of tests
 
@@ -26,8 +26,11 @@ Seed 0. Everything is simulated; thresholds are the author's assumptions. Traffi
 | LGD | Rank correlation of predicted and realised LGD (loan level) | 0.43 [2.7e-97] | green |
 | LGD | In-sample check on development workouts | +0.00 pp | green |
 | Market risk | 99% 1-day VaR backtest: historical simulation (250d) | 47 of 2500 (1.88%, expected 1.00%); p = 0.0001; worst 250d 14 = red | red |
+| Market risk | 97.5% ES backtest: historical simulation (250d) | Z2 -0.49 full sample, worst block -2.52; 4 of 10 blocks yellow or red (2 red); MF p = 0.024 | red |
 | Market risk | 99% 1-day VaR backtest: normal + EWMA volatility | 45 of 2500 (1.80%, expected 1.00%); p = 0.0014; worst 250d 7 = yellow | red |
+| Market risk | 97.5% ES backtest: normal + EWMA volatility | Z2 -0.43 full sample, worst block -1.14; 1 of 10 blocks yellow or red (0 red); MF p = 0.001 | red |
 | Market risk | 99% 1-day VaR backtest: filtered historical simulation | 32 of 2500 (1.28%, expected 1.00%); p = 0.2945; worst 250d 6 = yellow | green |
+| Market risk | 97.5% ES backtest: filtered historical simulation | Z2 -0.10 full sample, worst block -0.73; 1 of 10 blocks yellow or red (0 red); MF p = 0.229 | green |
 | Liquidity | Liquidity Coverage Ratio, base | 132% | green |
 | Liquidity | Liquidity Coverage Ratio, stress | 93% | red |
 | Liquidity | Recomputation: level 2 share of HQLA at most 40% | 38.1% | green |
@@ -45,8 +48,10 @@ Seed 0. Everything is simulated; thresholds are the author's assumptions. Traffi
 | F06 | High | LGD | Segment-mean LGD vs realised LGD on completed out-of-time workouts | +16.4 pp over 2158 defaults | Add a downturn component to LGD (or a floor from a downturn period) and re-estimate when more workouts complete. |
 | F07 | High | LGD | Downturn-aware challenger (segment + slope x negative z) | +8.5 pp; slope estimated 0.044 per unit of negative z | Add a downturn component to LGD (or a floor from a downturn period) and re-estimate when more workouts complete. |
 | F08 | High | Market risk | 99% 1-day VaR backtest: historical simulation (250d) | 47 of 2500 (1.88%, expected 1.00%); p = 0.0001; worst 250d 14 = red | Do not use the model for limits without a volatility-scaling or filtered approach; re-backtest after the change. |
-| F09 | High | Market risk | 99% 1-day VaR backtest: normal + EWMA volatility | 45 of 2500 (1.80%, expected 1.00%); p = 0.0014; worst 250d 7 = yellow | Do not use the model for limits without a volatility-scaling or filtered approach; re-backtest after the change. |
-| F10 | High | Liquidity | Liquidity Coverage Ratio, stress | 93% | Review buffers and the run-off assumptions in stress. |
+| F09 | High | Market risk | 97.5% ES backtest: historical simulation (250d) | Z2 -0.49 full sample, worst block -2.52; 4 of 10 blocks yellow or red (2 red); MF p = 0.024 | Do not use the model for limits without a volatility-scaling or filtered approach; re-backtest after the change. |
+| F10 | High | Market risk | 99% 1-day VaR backtest: normal + EWMA volatility | 45 of 2500 (1.80%, expected 1.00%); p = 0.0014; worst 250d 7 = yellow | Do not use the model for limits without a volatility-scaling or filtered approach; re-backtest after the change. |
+| F11 | High | Market risk | 97.5% ES backtest: normal + EWMA volatility | Z2 -0.43 full sample, worst block -1.14; 1 of 10 blocks yellow or red (0 red); MF p = 0.001 | Do not use the model for limits without a volatility-scaling or filtered approach; re-backtest after the change. |
+| F12 | High | Liquidity | Liquidity Coverage Ratio, stress | 93% | Review buffers and the run-off assumptions in stress. |
 
 ## PD calibration (portfolio level)
 
@@ -99,13 +104,21 @@ Seed 0. Everything is simulated; thresholds are the author's assumptions. Traffi
 
 ## VaR backtests
 
-| model | days | exceptions | rate_% | expected | kupiec_p | independence_p | cond_coverage_p | worst_250d_exceptions | basel_zone_worst_250d | avg_loss_over_VaR | stress_window_exceptions | rag |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| historical simulation (250d) | 2500 | 47 | 1.8800 | 25.0000 | 0.0001 | 0.0693 | 0.0001 | 14 | red | 1.4340 | 6 | red |
-| normal + EWMA volatility | 2500 | 45 | 1.8000 | 25.0000 | 0.0003 | 0.8358 | 0.0014 | 7 | yellow | 1.3480 | 1 | red |
-| filtered historical simulation | 2500 | 32 | 1.2800 | 25.0000 | 0.1774 | 0.4287 | 0.2945 | 6 | yellow | 1.3420 | 1 | green |
+| series | model | days | exceptions | rate_% | expected | kupiec_p | independence_p | cond_coverage_p | worst_250d_exceptions | basel_zone_worst_250d | avg_loss_over_VaR | days_stress (days 2100-2159) | exceptions_stress (days 2100-2159) | rate_%_stress (days 2100-2159) | days_calm | exceptions_calm | rate_%_calm | rag |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| synthetic | historical simulation (250d) | 2500 | 47 | 1.8800 | 25.0000 | 0.0001 | 0.0693 | 0.0001 | 14 | red | 1.4340 | 60 | 6 | 10.0000 | 2440 | 41 | 1.6803 | red |
+| synthetic | normal + EWMA volatility | 2500 | 45 | 1.8000 | 25.0000 | 0.0003 | 0.8358 | 0.0014 | 7 | yellow | 1.3480 | 60 | 1 | 1.6667 | 2440 | 44 | 1.8033 | red |
+| synthetic | filtered historical simulation | 2500 | 32 | 1.2800 | 25.0000 | 0.1774 | 0.4287 | 0.2945 | 6 | yellow | 1.3420 | 60 | 1 | 1.6667 | 2440 | 31 | 1.2705 | green |
 
 ![var](var.png)
+
+## Expected shortfall backtests (97.5%)
+
+| series | model | Z2_full_sample | Z2_worst_250d | blocks | blocks_yellow | blocks_red | mcneil_frey_mean_residual | mcneil_frey_p | exceedances_97.5 | p_yellow_blocks_by_chance | rag |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| synthetic | historical simulation (250d) | -0.490 | -2.520 | 10 | 2 | 2 | 0.218 | 0.024 | 82 | 0.001 | red |
+| synthetic | normal + EWMA volatility | -0.428 | -1.142 | 10 | 1 | 0 | 0.371 | 0.001 | 77 | 0.401 | red |
+| synthetic | filtered historical simulation | -0.100 | -0.730 | 10 | 1 | 0 | 0.093 | 0.229 | 66 | 0.401 | green |
 
 ## Liquidity
 

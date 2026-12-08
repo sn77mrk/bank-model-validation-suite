@@ -264,7 +264,7 @@ def macro_z(path: str | None, first: str, n_q: int, dev_end: int) -> tuple[np.nd
     standardised with the development-window mean and sd only (no look-ahead), sign flipped so that negative z is a
     recession, as in the synthetic book."""
     if not path or not os.path.exists(path):
-        warnings.warn("No macro series found: the LGD challenger has no downturn regressor (z = 0).")
+        warnings.warn("No macro series found: the LGD challenger has no downturn regressor (z = 0).", stacklevel=2)
         return np.zeros(n_q), "no macro series (z = 0)"
     m = pd.read_csv(path)
     date_col = [c for c in m.columns if c.lower() in ("date", "observation_date")][0]

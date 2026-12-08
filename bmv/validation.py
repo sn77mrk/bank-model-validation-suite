@@ -10,11 +10,10 @@ from scipy import stats as sps
 
 from . import alm, market
 from . import stats as st
+from .book import Book
 from .ifrs9 import SCENARIOS, Model
 from .migrations import K, estimate_matrix
-from .book import Book
 from .synth import simulate_book
-
 
 
 def pd_windows(book: Book) -> dict:
@@ -149,7 +148,7 @@ def _stability(book, model, res):
 
 # ----------------------------------------------------------------------------- staging and ECL
 def _staging_and_ecl(book, model, res):
-    rows, shares = [], []
+    shares = []
     w = book.windows
     for q in range(w.staging_from, book.n_q):
         snap = _snapshot(book, q)

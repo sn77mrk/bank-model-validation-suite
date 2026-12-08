@@ -70,7 +70,7 @@ def write_excel(res: Result, path: Path):
                 res.tables[name].to_excel(xw, sheet_name=name.replace("_", " ").capitalize(), index=False)
         res.tables["lcr"].to_excel(xw, sheet_name="LCR", index=False)
         res.tables["nii"].to_excel(xw, sheet_name="NII", index=False)
-        for name, ws in xw.sheets.items():
+        for ws in xw.sheets.values():
             _style_sheet(ws, rag_cols=("rag", "basel_zone_worst_250d", "severity"))
 
 

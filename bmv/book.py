@@ -30,7 +30,7 @@ class Windows:
     ecl_dates: tuple = (15, 19)          # reference dates for the ECL table (before / during stress)
 
     @classmethod
-    def from_key_quarters(cls, dev_end: int, recession: int, recovery: int) -> "Windows":
+    def from_key_quarters(cls, dev_end: int, recession: int, recovery: int) -> Windows:
         """The full design from three quarters, with the same relative layout as the synthetic default
         (in-sample control = last 4 development quarters, stress matrix and PSI inside the first stress year)."""
         return cls(dev_end=dev_end, in_sample=dev_end - 3, recession=recession, recovery=recovery,

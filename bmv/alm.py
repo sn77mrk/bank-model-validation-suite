@@ -66,10 +66,10 @@ def delta_nii(shock: float, buckets=GAP_BUCKETS) -> float:
     """Change in 12-month NII for a parallel shock: each bucket's gap earns/pays the shock for the part of the year
     left after it reprices (mid-point convention). Buckets that reprice after one year do not contribute."""
     total, lo = 0.0, 0.0
-    for hi, a, l in buckets:
+    for hi, a, liab in buckets:
         if lo >= 1.0:
             break
         mid = (lo + min(hi, 1.0)) / 2.0
-        total += (a - l) * shock * (1.0 - mid)
+        total += (a - liab) * shock * (1.0 - mid)
         lo = hi
     return float(total)
