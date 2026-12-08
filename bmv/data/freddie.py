@@ -280,7 +280,7 @@ def macro_z(path: str | None, first: str, n_q: int, dev_end: int) -> tuple[np.nd
 
 
 def load_book(folder: str, first: str, last: str, windows: Windows, macro_path: str | None = None,
-              vintages: list[int] | None = None) -> Book:
+              vintages: list[int] | None = None, validate: bool = True) -> Book:
     y0, q0, y1, q1 = int(first[:4]), int(first[-1]), int(last[:4]), int(last[-1])
     n_q = (y1 - y0) * 4 + (q1 - q0) + 1
     parts = []
@@ -297,7 +297,8 @@ def load_book(folder: str, first: str, last: str, windows: Windows, macro_path: 
     book = Book(obs=obs, loans=loans, defaults=defaults, z=z, n_q=n_q, windows=windows,
                 labels=quarter_labels(first, n_q), source="Freddie Mac Single-Family Loan-Level Dataset (sample)",
                 cycle_name=f"macro proxy: {name}")
-    book.validate()
+    if validate:
+        book.validate()
     return book
 
 
@@ -307,3 +308,26 @@ def default_rate_series(book: Book) -> pd.DataFrame:
     t["rate_%"] = 100 * t.defaults / t.loans
     t.insert(0, "quarter", [book.label(q) for q in t.index])
     return t.reset_index()
+
+
+def suggest_windows(rates: pd.DataFrame, n_q: int, min_share: float = 0.2) -> dict:
+    """A starting point for the window choice from the observed default-rate series (to be confirmed by eye and
+    written into data/config.yml). The rate is smoothed over 4 quarters and quarters with fewer than `min_share` of the
+    largest loan count are ignored (noisy). Stress starts the quarter the smoothed rate enters the contiguous run above
+    a quarter of the way from the baseline to the peak; recovery starts when it falls back below half way."""
+    t = rates.set_index("q").reindex(range(n_q))
+    ok = t.loans >= min_share * t.loans.max()
+    r = (t.defaults.rolling(4, min_periods=4).sum() / t.loans.rolling(4, min_periods=4).sum() * 100).where(ok)
+    peak_q = int(r.idxmax())
+    pre = r.loc[:peak_q].dropna()
+    base = float(pre.iloc[: max(4, len(pre) // 3)].median())
+    peak = float(r.max())
+    hi = r >= base + 0.25 * (peak - base)
+    recession = peak_q
+    while recession - 1 in hi.index and bool(hi.get(recession - 1, False)):
+        recession -= 1
+    recession = max(recession - 3, 0)          # smoothed series lags: the 4-quarter sum ending at q covers q-3..q
+    down = r[(r.index > peak_q) & (r <= base + 0.5 * (peak - base))].index
+    recovery = int(down.min()) if len(down) else min(peak_q + 4, n_q - 4)
+    return {"dev_end": recession - 1, "recession": recession, "recovery": min(recovery, n_q - 4),
+            "baseline_rate_%": base, "peak_rate_%": peak, "peak_q": peak_q}

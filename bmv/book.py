@@ -29,6 +29,14 @@ class Windows:
     staging_from: int = 12               # stage 2 share is tracked from this quarter to the end
     ecl_dates: tuple = (15, 19)          # reference dates for the ECL table (before / during stress)
 
+    @classmethod
+    def from_key_quarters(cls, dev_end: int, recession: int, recovery: int) -> "Windows":
+        """The full design from three quarters, with the same relative layout as the synthetic default
+        (in-sample control = last 4 development quarters, stress matrix and PSI inside the first stress year)."""
+        return cls(dev_end=dev_end, in_sample=dev_end - 3, recession=recession, recovery=recovery,
+                   stress_matrix=(recession + 1, recession + 4), psi_compare=recession + 3, staging_from=dev_end - 3,
+                   ecl_dates=(dev_end, recession + 3))
+
     def check(self, n_q: int) -> None:
         if not (0 <= self.in_sample <= self.dev_end - 3):
             raise ValueError("in-sample window must lie inside the development window")

@@ -1,11 +1,38 @@
-# Paths and settings for the real-data pipeline. Keys are NEVER stored here: read from env vars.
-paths:
-  freddie: data/raw/freddie      # sample_orig_YYYY.txt, sample_svcg_YYYY.txt (+ user guide PDF)
-  market: data/raw/market        # one CSV per index with Date and Close columns
-  alm: data/raw/alm              # Pillar 3 LCR / IRRBB templates, KNF monthly file
-env:
-  stooq_api_key: STOOQ_API_KEY   # name of the env var, not the key
-windows:                          # filled after inspecting the observed default-rate series (see README)
-  development: TBD
-  recession: TBD
-  recovery: TBD
+# Settings for the real-data run (scripts/run_real.py). Paths are relative to the repository root.
+# No keys or passwords here: the Stooq API key, if you use one, stays in the STOOQ_API_KEY env var and is only
+# needed for downloading, which you do yourself.
+
+freddie:
+  folder: data/raw/freddie            # sample_orig_YYYY.txt + sample_perf_YYYY.txt (or sample_svcg_YYYY.txt)
+  first_quarter: 2000Q1               # first quarter of the panel
+  last_quarter: 2014Q4                # last quarter of the panel (12-month outcomes must be observable)
+  vintages: [1999, 2000, 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012]
+  max_term_quarters: 120              # lifetime ECL horizon: 30-year mortgages
+
+macro:
+  unemployment: data/raw/macro/UNRATE.csv   # FRED UNRATE monthly CSV; optional (without it the LGD challenger has no regressor)
+
+# Calendar quarters chosen from the observed default-rate series. Leave TBD for the first run: it writes
+# results_real/default_rate_series.csv and a suggestion, then stops. The rest of the design follows from these three
+# (see Windows.from_key_quarters). Once set, do not move them to make the lights greener.
+windows:
+  dev_end: TBD                        # last development quarter, e.g. 2006Q4
+  recession: TBD                      # first out-of-time stress quarter
+  recovery: TBD                       # first out-of-time recovery quarter
+
+market:
+  folder: data/raw/market
+  series:
+    - {name: "S&P 500", file: sp500.csv}
+    - {name: "WIG20", file: wig20.csv}
+  backtest_start_day: 500             # first backtest day: every model has a full estimation window
+  regimes:                            # fixed before the run; days outside every regime count as calm
+    "2008 financial crisis": ["2008-09-01", "2009-06-30"]
+    "2020 COVID crash": ["2020-02-20", "2020-06-30"]
+    "2022 rate shock": ["2022-02-24", "2022-10-31"]
+
+alm:
+  source: TBD                         # e.g. "Bank X, Pillar 3 disclosure as at 30.06.2026"
+  liq1: data/raw/alm/liq1.csv         # hand-transcribed EU LIQ1 (see bmv/data/pillar3.py for the columns)
+  irrbb1: data/raw/alm/irrbb1.csv     # hand-transcribed EU IRRBB1, optional
+  knf_lcr: data/raw/alm/knf_lcr.csv   # sector LCR from the KNF monthly data, optional

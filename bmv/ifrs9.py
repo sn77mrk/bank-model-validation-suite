@@ -107,6 +107,10 @@ class Model:
     # ------------------------------------------------------------------ ECL
     def ecl(self, snap: pd.DataFrame, stages: np.ndarray, z_now: float, scenarios=SCENARIOS) -> np.ndarray:
         """Probability-weighted ECL per loan (performing loans only; stage 3 is outside this function)."""
+        chunk = 20000                                               # bounds memory for long-dated books
+        if len(snap) > chunk:
+            return np.concatenate([self.ecl(snap.iloc[i:i + chunk], stages[i:i + chunk], z_now, scenarios)
+                                   for i in range(0, len(snap), chunk)])
         n = len(snap)
         k_age = (snap.q - snap.orig_q).to_numpy()
         rem = (snap.term.to_numpy() - k_age).astype(int)

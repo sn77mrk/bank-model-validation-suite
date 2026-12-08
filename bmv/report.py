@@ -65,6 +65,9 @@ def write_excel(res: Result, path: Path):
         res.tables["lgd_by_quarter"].to_excel(xw, sheet_name="LGD by quarter", index=False)
         res.tables["var"].to_excel(xw, sheet_name="VaR", index=False)
         res.tables["es"].to_excel(xw, sheet_name="ES", index=False)
+        for name in ("runoff", "default_rates", "data_sources"):
+            if name in res.tables:
+                res.tables[name].to_excel(xw, sheet_name=name.replace("_", " ").capitalize(), index=False)
         res.tables["lcr"].to_excel(xw, sheet_name="LCR", index=False)
         res.tables["nii"].to_excel(xw, sheet_name="NII", index=False)
         for name, ws in xw.sheets.items():
@@ -144,11 +147,13 @@ def figures(book, model, res: Result, out: Path):
     plt.close(fig)
 
 
-def write_markdown(res: Result, path: Path, seed: int):
+def write_markdown(res: Result, path: Path, seed: int, header: str | None = None):
     s = pd.DataFrame(res.rows)
     counts = s.rag.value_counts().to_dict()
-    lines = ["# Validation report (synthetic data)", "",
-             f"Seed {seed}. Everything is simulated; thresholds are the author's assumptions. "
+    title, intro = ("Validation report (synthetic data)", f"Seed {seed}. Everything is simulated; ") if header is None \
+        else ("Validation report (public data)", header + " ")
+    lines = [f"# {title}", "",
+             f"{intro}thresholds are the author's assumptions. "
              f"Traffic lights: {counts}.", "", "## Summary of tests", "",
              _md(s[["area", "test", "value", "rag"]]), "", "## Findings log", "",
              _md(pd.DataFrame(res.findings)[["id", "severity", "area", "test", "result", "recommendation"]]) if res.findings else "None.",
@@ -158,14 +163,18 @@ def write_markdown(res: Result, path: Path, seed: int):
              "## ECL", "", _md(res.tables["ecl"].round(3), "{:.3f}"), "", "## LGD", "", _md(res.tables["lgd_segments"], "{:.3f}"),
              "", "![lgd](lgd.png)", "", "## VaR backtests", "", _md(res.tables["var"], "{:.4f}"), "", "![var](var.png)", "",
              "## Expected shortfall backtests (97.5%)", "", _md(res.tables["es"], "{:.3f}"), "",
-             "## Liquidity", "", _md(res.tables["lcr"], "{:.2f}"), "", _md(res.tables["nii"], "{:.1f}"), ""]
+             "## Liquidity", "", _md(res.tables["lcr"], "{:.2f}"), "",
+             _md(res.tables["nii"], "{:.1f}") if len(res.tables["nii"]) else "No interest-rate risk figures.", ""]
+    for key, head in (("default_rates", "Observed quarterly default rate (window choice)"), ("data_sources", "Data sources")):
+        if key in res.tables:
+            lines += [f"## {head}", "", _md(res.tables[key], "{:.3f}"), ""]
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
-def write_all(book, model, res: Result, out: Path, seed: int):
+def write_all(book, model, res: Result, out: Path, seed: int, header: str | None = None):
     out.mkdir(parents=True, exist_ok=True)
     write_excel(res, out / "validation_report.xlsx")
     figures(book, model, res, out)
-    write_markdown(res, out / "REPORT.md", seed)
+    write_markdown(res, out / "REPORT.md", seed, header)
     metrics = {"summary": res.rows, "findings": res.findings}
     (out / "metrics.json").write_text(json.dumps(metrics, indent=1, default=str), encoding="utf-8")
