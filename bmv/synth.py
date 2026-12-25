@@ -53,10 +53,14 @@ def cycle_path(seed: int, n_q: int = 24) -> np.ndarray:
     return z
 
 
-def simulate_book(seed: int = 0, n_q: int = 24, orig_per_q: int = 1200, rho: float = RHO_TRUE) -> Book:
+def simulate_book(seed: int = 0, n_q: int = 24, orig_per_q: int = 1200, rho: float = RHO_TRUE,
+                  z_path: np.ndarray | None = None) -> Book:
+    """`z_path` (PRE_QUARTERS + n_q values) replaces the planted cycle, e.g. with a stationary one (bmv/power.py)."""
     rng = np.random.default_rng(seed)
     P = base_matrix()
-    z_all = cycle_path(seed, n_q)
+    z_all = cycle_path(seed, n_q) if z_path is None else np.asarray(z_path, dtype=float)
+    if len(z_all) != PRE_QUARTERS + n_q:
+        raise ValueError("z_path must have PRE_QUARTERS + n_q values")
     mats: dict[float, np.ndarray] = {}
     ids = np.zeros(0, dtype=np.int64)
     arr = {k: np.zeros(0) for k in ("orig", "term", "grade", "b0", "rate", "seg")}
