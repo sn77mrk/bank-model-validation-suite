@@ -50,7 +50,7 @@ def test_report_files_are_written(result, tmp_path):
               "cycle_and_staging.png"):
         assert (tmp_path / f).stat().st_size > 0
     wb = openpyxl.load_workbook(tmp_path / "validation_report.xlsx")
-    assert {"Summary", "Findings", "PD calibration", "LGD", "VaR", "LCR"} <= set(wb.sheetnames)
+    assert {"Summary", "Findings", "PD calibration", "LGD", "VaR", "ES", "LCR"} <= set(wb.sheetnames)
     ws = wb["Summary"]
     header = {c.value: c.column for c in ws[1]}
     colours = {ws.cell(r, header["rag"]).fill.fgColor.rgb[-6:] for r in range(2, ws.max_row + 1)}

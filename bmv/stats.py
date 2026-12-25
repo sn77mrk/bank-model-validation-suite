@@ -192,3 +192,36 @@ def basel_zone(exceptions: int, n: int = 250, p: float = 0.01) -> str:
     if cdf < 0.9999:
         return "yellow"
     return "red"
+
+
+# ----------------------------------------------------------------------------- expected shortfall backtests
+AS_Z2_YELLOW, AS_Z2_RED = -0.70, -1.80     # Acerbi & Szekely (2014): 5% and 0.01% critical values, ES 97.5%, T = 250
+
+
+def acerbi_szekely_z2(loss: np.ndarray, var: np.ndarray, es: np.ndarray, alpha: float = 0.025) -> float:
+    """Acerbi-Szekely Z2 = 1 - sum(L_t 1{L_t > VaR_t} / ES_t) / (T alpha). Expected value 0 when the ES forecast is
+    right; negative when tail losses are under-forecast (in size or in number). Losses are positive numbers."""
+    loss, var, es = (np.asarray(x, dtype=float) for x in (loss, var, es))
+    hit = loss > var
+    return float(1.0 - np.sum(loss[hit] / es[hit]) / (len(loss) * alpha))
+
+
+def as_zone(z2: float) -> str:
+    return "green" if z2 > AS_Z2_YELLOW else "yellow" if z2 > AS_Z2_RED else "red"
+
+
+def mcneil_frey(loss: np.ndarray, var: np.ndarray, es: np.ndarray, sigma: np.ndarray, n_boot: int = 2000,
+                seed: int = 0) -> tuple[float, float, int]:
+    """McNeil-Frey exceedance-residual test: on days when the loss exceeds VaR, r_t = (L_t - ES_t) / sigma_t should have
+    mean zero. One-sided bootstrap p-value for mean > 0 (ES too low). Returns (mean residual, p-value, n exceedances)."""
+    loss, var, es, sigma = (np.asarray(x, dtype=float) for x in (loss, var, es, sigma))
+    hit = loss > var
+    res = (loss[hit] - es[hit]) / sigma[hit]
+    n = len(res)
+    if n < 2:
+        return float("nan"), float("nan"), n
+    m = float(res.mean())
+    centred = res - m
+    rng = np.random.default_rng(seed)
+    boot = centred[rng.integers(0, n, size=(n_boot, n))].mean(axis=1)
+    return m, float(np.mean(boot >= m)), n

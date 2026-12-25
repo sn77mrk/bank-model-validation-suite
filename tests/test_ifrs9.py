@@ -1,5 +1,4 @@
 import numpy as np
-import pandas as pd
 
 from bmv.ifrs9 import SCENARIOS, WORKOUT_QUARTERS, Model
 from bmv.migrations import K, conditional_matrix

@@ -8,11 +8,10 @@ distribution whose mean depends on the segment and on the credit cycle at defaul
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import numpy as np
 import pandas as pd
 
+from .book import Book, Windows  # noqa: F401  (re-exported for backward compatibility)
 from .migrations import K, base_matrix, conditional_matrix
 
 SEGMENTS = ["car", "truck", "equipment"]
@@ -22,18 +21,10 @@ LGD_KAPPA = 6.0                    # Beta concentration
 DPD30_BY_GRADE = np.array([0.002, 0.004, 0.010, 0.025, 0.060, 0.140, 0.300])
 ORIG_GRADE_P = np.array([0.10, 0.20, 0.25, 0.22, 0.13, 0.07, 0.03])
 RHO_TRUE = 0.15
+WORKOUT_QUARTERS = 4               # a workout finishes 4 quarters after default
 PRE_QUARTERS = 12
 DEV_END = 15                       # last development quarter
 RECESSION_Z = [-0.2, -1.8, -2.2, -1.6, -0.8, 0.0, 0.3, 0.4]   # quarters 16..23
-
-
-@dataclass
-class Book:
-    obs: pd.DataFrame        # one row per performing loan-quarter
-    loans: pd.DataFrame      # one row per loan
-    defaults: pd.DataFrame   # one row per default
-    z: np.ndarray            # true credit cycle for quarters 0..n_q-1 (hidden from the model)
-    n_q: int
 
 
 def balance(b0, rate_q, term, k):
@@ -107,7 +98,8 @@ def simulate_book(seed: int = 0, n_q: int = 24, orig_per_q: int = 1200, rho: flo
             mean = np.clip(mean, 0.05, 0.95)
             lgd = rng.beta(mean * LGD_KAPPA, (1.0 - mean) * LGD_KAPPA)
             def_rows.append(pd.DataFrame({"loan_id": ids[dflt], "q": tau, "ead": bal[dflt], "seg": segs,
-                                          "z": z, "lgd": lgd, "grade": arr["grade"][dflt].astype(int)}))
+                                          "z": z, "lgd": lgd, "grade": arr["grade"][dflt].astype(int),
+                                          "resolved_q": tau + WORKOUT_QUARTERS}))
         alive = (~dflt) & (k_age + 1 < arr["term"])
         ids = ids[alive]
         new_grade = nxt[alive].astype(float)

@@ -58,3 +58,29 @@ def test_toy_balance_sheet_is_above_the_minimum_and_delta_nii_is_linear():
     assert alm.lcr(*alm.toy_balance_sheet(0)).ratio > 1.0
     assert alm.delta_nii(0.02) == pytest.approx(-alm.delta_nii(-0.02))
     assert alm.delta_nii(0.04) == pytest.approx(2 * alm.delta_nii(0.02))
+
+
+def test_es_backtests_accept_a_correct_model_and_reject_an_understated_one():
+    rng = np.random.default_rng(3)
+    r = rng.normal(0, 0.01, 5000)
+    loss = -r
+    from scipy.stats import norm
+    var = np.full(len(r), norm.ppf(0.975) * 0.01)
+    es = np.full(len(r), 0.01 * norm.pdf(norm.ppf(0.975)) / 0.025)
+    sig = np.full(len(r), 0.01)
+    assert abs(st.acerbi_szekely_z2(loss, var, es)) < 0.25
+    assert st.mcneil_frey(loss, var, es, sig)[1] > 0.05
+    assert st.acerbi_szekely_z2(loss, var * 0.7, es * 0.7) < st.AS_Z2_RED      # risk understated by 30%
+    assert st.mcneil_frey(loss, var * 0.7, es * 0.7, sig)[1] < 0.01
+    assert st.as_zone(0.0) == "green" and st.as_zone(-1.0) == "yellow" and st.as_zone(-2.0) == "red"
+
+
+def test_es_forecasts_exceed_var_and_do_not_look_ahead():
+    r = market.simulate_returns(2, n=1500)
+    r2 = r.copy()
+    r2[1000:] = 0.0
+    for name, (fvar, fes) in market.MODELS.items():
+        v, e = fvar(r, level=0.975), fes(r)
+        ok = ~np.isnan(v) & ~np.isnan(e)
+        assert np.all(e[ok] >= v[ok] - 1e-12), name
+        assert np.allclose(e[:1000], fes(r2)[:1000], equal_nan=True), name
