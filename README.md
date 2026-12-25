@@ -13,6 +13,27 @@ traffic lights, a findings log with recommendations, and an Excel workbook, all 
 > Thresholds are my assumptions for this exercise. I have no work experience in a bank's model risk team; this is a
 > miniature of the *method*, built to learn it.
 
+## Can the tests be trusted?
+
+A validation report is only as good as its tests, so the suite also validates itself: `scripts/run_power.py` gives the same
+traffic-light code a **correct** model and models with a defect of known size, in hundreds of simulated worlds, and counts the
+lights. Full tables: [`results/power/POWER.md`](results/power/POWER.md).
+
+![False alarms and power](results/power/power.png)
+
+- **The one-year PD calibration light is close to uninformative when there is a credit cycle.** It is red on a correct model in
+  36% of worlds and red on a PD understated by a factor of 2 in 49%. Without a cycle the same light never fires on a correct model.
+- **78% of those false alarms come from good years**: the factor-2 materiality rule is two-sided and ignores the cycle.
+- **More history is what helps.** A test that allows for the cycle catches a PD understated by a factor of 2 in 19% of worlds
+  with one year of data, 50% with ten years and 74% with twenty.
+- **The chi-square test of transition matrices is red on a correct model in 87% of worlds**, because it assumes independent
+  loans. "7 of 7 rows reject" in the results below is therefore weak evidence.
+- **VaR backtests cannot see a tail that is too thin.** With expected shortfall 20% too low and VaR right, 1,000 days give a red or
+  amber ES light in 98% of series and a VaR light in 2%.
+
+The lights in the validation report were **not** changed after this study: a red PD or transition light has to be read together
+with its false-alarm rate. The cycle-aware test is reported as a challenger only.
+
 ## Two modes
 
 | | synthetic test bench | public data |
@@ -44,6 +65,7 @@ validation windows. The model and the validation never look at calendar dates or
 ```bash
 ./run_all_mac.sh                       # synthetic: venv, tests, validation -> results/
 ./run_real_mac.sh                      # public data: checks data/raw/, tests, validation -> results_real/
+python scripts/run_power.py             # false alarms and power of the tests (about 4 minutes on 4 cores)
 python scripts/run_validation.py --quick --out results/_scratch   # small synthetic book, smoke test
 ```
 
@@ -117,7 +139,7 @@ Fixed in `bmv/data/freddie.py` before any validation window was looked at; not t
 
 ## Tests
 
-`pytest -q` (69 tests; 2 more run only when `data/raw/` has files). Migration matrices, simulator, statistics (Kupiec,
+`pytest -q` (80 tests, 2 of them run only when `data/raw/` has files). Migration matrices, simulator, statistics (Kupiec,
 Christoffersen, Basel table, Gini, PSI, Vasicek, Jeffreys, Acerbi-Szekely Z2 and McNeil-Frey on a correct and on an
 understated model), IFRS 9 (nowcast, backstop, lifetime vs 12-month ECL, scenario weights), VaR and ES forecasts (no
 look-ahead, ES above VaR), LCR (caps, haircuts, inflow cap), the `Book` contract, the Freddie Mac parser on hand-made
@@ -126,7 +148,8 @@ rows (layout mismatch fails loudly, default / grade / segment / LGD / censoring 
 alarm in sample, deterministic, report files written) and an end-to-end run of `scripts/run_real.py` on fake files in
 the real layouts (window suggestion, no loan identifier in any output, identical output on a second run). CI runs
 `ruff` and the tests on Python 3.10, 3.12 and 3.13, offline, and checks that the committed `results/metrics.json` is
-reproduced.
+reproduced. The study of the tests has its own checks: the simulated cycle and the true forecasts really are the truth, and
+the Basel light's false-alarm rate matches the binomial probability.
 
 ## Results on public data
 
@@ -209,9 +232,10 @@ stress episode, so the main causes are volatility clustering and fat tails.
 
 ```
 bmv/            book.py  migrations.py  synth.py  ifrs9.py  stats.py  validation.py  market.py  alm.py  report.py
+                power.py  power_report.py                       (study of the tests themselves)
 bmv/data/       freddie.py  market_data.py  pillar3.py          (real-data loaders)
 data/           README.md (download steps)  config.yml  raw/ (git-ignored)
-scripts/        run_validation.py (synthetic)  run_real.py (public data)  publish_to_github.sh
+scripts/        run_validation.py (synthetic)  run_real.py (public data)  run_power.py  publish_to_github.sh
 tests/          one file per area; fake_public_data.py writes fake files in the real layouts
 run_all_mac.sh  run_real_mac.sh
 ```
