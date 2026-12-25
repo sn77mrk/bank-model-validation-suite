@@ -1,6 +1,6 @@
 # Validation report (synthetic data)
 
-Seed 0. Everything is simulated; thresholds are the author's assumptions. Traffic lights: {'green': 15, 'red': 10, 'amber': 2, 'info': 2}.
+Seed 0. Everything is simulated. Thresholds are the author's assumptions. Traffic lights: {'green': 15, 'red': 10, 'amber': 2, 'info': 2}.
 
 ## Summary of tests
 

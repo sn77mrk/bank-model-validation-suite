@@ -1,0 +1,393 @@
+{
+ "summary": [
+  {
+   "area": "PD",
+   "test": "Discrimination (grade ranking) in-sample (2006Q1-2006Q4)",
+   "metric": "Gini [95% CI]",
+   "value": "0.714 [0.687, 0.737]",
+   "criterion": "green >= 0.45, amber >= 0.35",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "12-month PD calibration (TTC) in-sample (2006Q1-2006Q4)",
+   "metric": "observed vs predicted (portfolio)",
+   "value": "0.55% vs 0.65% (x0.86); 1 of 6 grades red",
+   "criterion": "worst of: Vasicek rho=0.12 (green <= 95th, amber <= 99.9th pct) and ratio within x2 (green within 0.75-1.33)",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "12-month PD calibration (PIT) in-sample (2006Q1-2006Q4)",
+   "metric": "observed vs predicted (portfolio)",
+   "value": "0.55% vs 0.73% (x0.75); 2 of 6 grades red",
+   "criterion": "worst of: Vasicek rho=0.12 (green <= 95th, amber <= 99.9th pct) and ratio within x2 (green within 0.75-1.33)",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "Discrimination (grade ranking) out-of-time recession (2008Q3-2009Q2)",
+   "metric": "Gini [95% CI]",
+   "value": "0.593 [0.582, 0.606]",
+   "criterion": "green >= 0.45, amber >= 0.35",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "12-month PD calibration (TTC) out-of-time recession (2008Q3-2009Q2)",
+   "metric": "observed vs predicted (portfolio)",
+   "value": "2.36% vs 0.69% (x3.41); 6 of 7 grades red",
+   "criterion": "worst of: Vasicek rho=0.12 (green <= 95th, amber <= 99.9th pct) and ratio within x2 (green within 0.75-1.33)",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "12-month PD calibration (PIT) out-of-time recession (2008Q3-2009Q2)",
+   "metric": "observed vs predicted (portfolio)",
+   "value": "2.36% vs 0.78% (x3.04); 6 of 7 grades red",
+   "criterion": "worst of: Vasicek rho=0.12 (green <= 95th, amber <= 99.9th pct) and ratio within x2 (green within 0.75-1.33)",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "Discrimination (grade ranking) out-of-time recovery (2011Q1-2011Q4)",
+   "metric": "Gini [95% CI]",
+   "value": "0.575 [0.565, 0.587]",
+   "criterion": "green >= 0.45, amber >= 0.35",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "12-month PD calibration (TTC) out-of-time recovery (2011Q1-2011Q4)",
+   "metric": "observed vs predicted (portfolio)",
+   "value": "1.97% vs 0.61% (x3.25); 6 of 7 grades red",
+   "criterion": "worst of: Vasicek rho=0.12 (green <= 95th, amber <= 99.9th pct) and ratio within x2 (green within 0.75-1.33)",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "12-month PD calibration (PIT) out-of-time recovery (2011Q1-2011Q4)",
+   "metric": "observed vs predicted (portfolio)",
+   "value": "1.97% vs 1.14% (x1.73); 4 of 7 grades red",
+   "criterion": "worst of: Vasicek rho=0.12 (green <= 95th, amber <= 99.9th pct) and ratio within x2 (green within 0.75-1.33)",
+   "rag": "amber",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "Population stability of the rating distribution (2006Q4 vs 2009Q2)",
+   "metric": "PSI",
+   "value": "0.005",
+   "criterion": "green < 0.10, amber < 0.25",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "PD",
+   "test": "Transition matrix stability, development (2000Q1-2006Q4) vs recession (2008Q4-2009Q3)",
+   "metric": "rows rejecting equality at 1%",
+   "value": "7 of 7",
+   "criterion": "green 0, amber <= 2 rows, red more",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "Staging",
+   "test": "Stage 2 vs stage 1 realised 12-month default rate (reference 2008Q3)",
+   "metric": "stage 2 / stage 1",
+   "value": "44.43% vs 1.75% (x25.4)",
+   "criterion": "green >= 3, amber >= 2",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "Staging",
+   "test": "Stage 2 vs stage 1 realised 12-month default rate (reference 2011Q1)",
+   "metric": "stage 2 / stage 1",
+   "value": "36.74% vs 1.25% (x29.5)",
+   "criterion": "green >= 3, amber >= 2",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "ECL",
+   "test": "Coverage ratio moves with the cycle (2006Q4 -> 2009Q2)",
+   "metric": "ECL / balance",
+   "value": "0.07% -> 0.15% (x2.2)",
+   "criterion": "information; a ratio below 1.3 would mean the model ignores the cycle",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "ECL",
+   "test": "Scenario sensitivity at 2009Q2 (100% downside / 100% base)",
+   "metric": "ratio",
+   "value": "2.46",
+   "criterion": "information; weights 60 / 25 / 15 are a judgement",
+   "rag": "info",
+   "note": ""
+  },
+  {
+   "area": "LGD",
+   "test": "Segment-mean LGD vs realised LGD on completed out-of-time workouts",
+   "metric": "realised - predicted (pp)",
+   "value": "+30.3 pp over 16316 defaults",
+   "criterion": "green |gap| < 3 pp, amber < 6 pp",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "LGD",
+   "test": "Downturn-aware challenger (segment + slope x negative z)",
+   "metric": "realised - predicted (pp)",
+   "value": "+26.7 pp; slope estimated 0.008 per unit of negative z",
+   "criterion": "green |gap| < 3 pp, amber < 6 pp",
+   "rag": "red",
+   "note": "The slope is estimated on a benign development window, so it is weakly identified and understates the downturn effect."
+  },
+  {
+   "area": "LGD",
+   "test": "Rank correlation of predicted and realised LGD (loan level)",
+   "metric": "Spearman [p]",
+   "value": "0.13 [2.3e-65]",
+   "criterion": "information (segment-level model: low rank power is expected)",
+   "rag": "amber",
+   "note": ""
+  },
+  {
+   "area": "LGD",
+   "test": "In-sample check on development workouts",
+   "metric": "realised - predicted (pp)",
+   "value": "+0.00 pp",
+   "criterion": "must be ~0 by construction",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "Market risk",
+   "test": "99% 1-day VaR backtest S&P 500: historical simulation (250d)",
+   "metric": "exceptions (rate); conditional coverage p",
+   "value": "93 of 5029 (1.85%, expected 1.00%); p = 0.0000; worst 250d 15 = red",
+   "criterion": "green p > 5%, amber p > 1%",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "Market risk",
+   "test": "97.5% ES backtest S&P 500: historical simulation (250d)",
+   "metric": "Acerbi-Szekely Z2 (worst 250d); McNeil-Frey p",
+   "value": "Z2 -0.58 full sample, worst block -3.20; 8 of 20 blocks yellow or red (4 red); MF p = 0.005",
+   "criterion": "red: a 250d block with Z2 <= -1.80 or MF p < 1%; amber: more yellow blocks than chance (binomial p < 5%) or MF p < 5%",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "Market risk",
+   "test": "99% 1-day VaR backtest S&P 500: normal + EWMA volatility",
+   "metric": "exceptions (rate); conditional coverage p",
+   "value": "126 of 5029 (2.51%, expected 1.00%); p = 0.0000; worst 250d 13 = red",
+   "criterion": "green p > 5%, amber p > 1%",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "Market risk",
+   "test": "97.5% ES backtest S&P 500: normal + EWMA volatility",
+   "metric": "Acerbi-Szekely Z2 (worst 250d); McNeil-Frey p",
+   "value": "Z2 -1.00 full sample, worst block -1.88; 14 of 20 blocks yellow or red (1 red); MF p = 0.000",
+   "criterion": "red: a 250d block with Z2 <= -1.80 or MF p < 1%; amber: more yellow blocks than chance (binomial p < 5%) or MF p < 5%",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "Market risk",
+   "test": "99% 1-day VaR backtest S&P 500: filtered historical simulation",
+   "metric": "exceptions (rate); conditional coverage p",
+   "value": "63 of 5029 (1.25%, expected 1.00%); p = 0.0071; worst 250d 8 = yellow",
+   "criterion": "green p > 5%, amber p > 1%",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "Market risk",
+   "test": "97.5% ES backtest S&P 500: filtered historical simulation",
+   "metric": "Acerbi-Szekely Z2 (worst 250d); McNeil-Frey p",
+   "value": "Z2 -0.10 full sample, worst block -1.07; 1 of 20 blocks yellow or red (0 red); MF p = 0.203",
+   "criterion": "red: a 250d block with Z2 <= -1.80 or MF p < 1%; amber: more yellow blocks than chance (binomial p < 5%) or MF p < 5%",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "Liquidity",
+   "test": "Liquidity Coverage Ratio, base",
+   "metric": "HQLA / net 30-day outflows",
+   "value": "132%",
+   "criterion": "regulatory minimum 100%; internal buffer 120%",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "Liquidity",
+   "test": "Liquidity Coverage Ratio, stress",
+   "metric": "HQLA / net 30-day outflows",
+   "value": "93%",
+   "criterion": "regulatory minimum 100%; internal buffer 120%",
+   "rag": "red",
+   "note": ""
+  },
+  {
+   "area": "Liquidity",
+   "test": "Recomputation: level 2 share of HQLA at most 40%",
+   "metric": "share",
+   "value": "38.1%",
+   "criterion": "<= 40% and HQLA never above haircut-adjusted assets",
+   "rag": "green",
+   "note": ""
+  },
+  {
+   "area": "Interest-rate risk",
+   "test": "Repricing-gap change in 12-month NII for a parallel +/-200 bp shock",
+   "metric": "delta NII (currency units)",
+   "value": "-40 / +40",
+   "criterion": "information: liability-sensitive balance sheet (loss when rates rise)",
+   "rag": "info",
+   "note": ""
+  }
+ ],
+ "findings": [
+  {
+   "id": "F01",
+   "severity": "High",
+   "area": "PD",
+   "test": "12-month PD calibration (TTC) out-of-time recession (2008Q3-2009Q2)",
+   "result": "2.36% vs 0.69% (x3.41); 6 of 7 grades red",
+   "recommendation": "Recalibrate the PD term structure to a through-the-cycle window that includes a downturn, and keep the point-in-time overlay; document the lag of the credit-cycle nowcast.",
+   "status": "Open"
+  },
+  {
+   "id": "F02",
+   "severity": "High",
+   "area": "PD",
+   "test": "12-month PD calibration (PIT) out-of-time recession (2008Q3-2009Q2)",
+   "result": "2.36% vs 0.78% (x3.04); 6 of 7 grades red",
+   "recommendation": "Recalibrate the PD term structure to a through-the-cycle window that includes a downturn, and keep the point-in-time overlay; document the lag of the credit-cycle nowcast.",
+   "status": "Open"
+  },
+  {
+   "id": "F03",
+   "severity": "High",
+   "area": "PD",
+   "test": "12-month PD calibration (TTC) out-of-time recovery (2011Q1-2011Q4)",
+   "result": "1.97% vs 0.61% (x3.25); 6 of 7 grades red",
+   "recommendation": "Recalibrate the PD term structure to a through-the-cycle window that includes a downturn, and keep the point-in-time overlay; document the lag of the credit-cycle nowcast.",
+   "status": "Open"
+  },
+  {
+   "id": "F04",
+   "severity": "Medium",
+   "area": "PD",
+   "test": "12-month PD calibration (PIT) out-of-time recovery (2011Q1-2011Q4)",
+   "result": "1.97% vs 1.14% (x1.73); 4 of 7 grades red",
+   "recommendation": "Recalibrate the PD term structure to a through-the-cycle window that includes a downturn, and keep the point-in-time overlay; document the lag of the credit-cycle nowcast.",
+   "status": "Open"
+  },
+  {
+   "id": "F05",
+   "severity": "High",
+   "area": "PD",
+   "test": "Transition matrix stability, development (2000Q1-2006Q4) vs recession (2008Q4-2009Q3)",
+   "result": "7 of 7",
+   "recommendation": "Recalibrate the PD term structure to a through-the-cycle window that includes a downturn, and keep the point-in-time overlay; document the lag of the credit-cycle nowcast.",
+   "status": "Open"
+  },
+  {
+   "id": "F06",
+   "severity": "High",
+   "area": "LGD",
+   "test": "Segment-mean LGD vs realised LGD on completed out-of-time workouts",
+   "result": "+30.3 pp over 16316 defaults",
+   "recommendation": "Add a downturn component to LGD (or a floor from a downturn period) and re-estimate when more workouts complete.",
+   "status": "Open"
+  },
+  {
+   "id": "F07",
+   "severity": "High",
+   "area": "LGD",
+   "test": "Downturn-aware challenger (segment + slope x negative z)",
+   "result": "+26.7 pp; slope estimated 0.008 per unit of negative z",
+   "recommendation": "Add a downturn component to LGD (or a floor from a downturn period) and re-estimate when more workouts complete.",
+   "status": "Open"
+  },
+  {
+   "id": "F08",
+   "severity": "Medium",
+   "area": "LGD",
+   "test": "Rank correlation of predicted and realised LGD (loan level)",
+   "result": "0.13 [2.3e-65]",
+   "recommendation": "Add a downturn component to LGD (or a floor from a downturn period) and re-estimate when more workouts complete.",
+   "status": "Open"
+  },
+  {
+   "id": "F09",
+   "severity": "High",
+   "area": "Market risk",
+   "test": "99% 1-day VaR backtest S&P 500: historical simulation (250d)",
+   "result": "93 of 5029 (1.85%, expected 1.00%); p = 0.0000; worst 250d 15 = red",
+   "recommendation": "Do not use the model for limits without a volatility-scaling or filtered approach; re-backtest after the change.",
+   "status": "Open"
+  },
+  {
+   "id": "F10",
+   "severity": "High",
+   "area": "Market risk",
+   "test": "97.5% ES backtest S&P 500: historical simulation (250d)",
+   "result": "Z2 -0.58 full sample, worst block -3.20; 8 of 20 blocks yellow or red (4 red); MF p = 0.005",
+   "recommendation": "Do not use the model for limits without a volatility-scaling or filtered approach; re-backtest after the change.",
+   "status": "Open"
+  },
+  {
+   "id": "F11",
+   "severity": "High",
+   "area": "Market risk",
+   "test": "99% 1-day VaR backtest S&P 500: normal + EWMA volatility",
+   "result": "126 of 5029 (2.51%, expected 1.00%); p = 0.0000; worst 250d 13 = red",
+   "recommendation": "Do not use the model for limits without a volatility-scaling or filtered approach; re-backtest after the change.",
+   "status": "Open"
+  },
+  {
+   "id": "F12",
+   "severity": "High",
+   "area": "Market risk",
+   "test": "97.5% ES backtest S&P 500: normal + EWMA volatility",
+   "result": "Z2 -1.00 full sample, worst block -1.88; 14 of 20 blocks yellow or red (1 red); MF p = 0.000",
+   "recommendation": "Do not use the model for limits without a volatility-scaling or filtered approach; re-backtest after the change.",
+   "status": "Open"
+  },
+  {
+   "id": "F13",
+   "severity": "High",
+   "area": "Market risk",
+   "test": "99% 1-day VaR backtest S&P 500: filtered historical simulation",
+   "result": "63 of 5029 (1.25%, expected 1.00%); p = 0.0071; worst 250d 8 = yellow",
+   "recommendation": "Do not use the model for limits without a volatility-scaling or filtered approach; re-backtest after the change.",
+   "status": "Open"
+  },
+  {
+   "id": "F14",
+   "severity": "High",
+   "area": "Liquidity",
+   "test": "Liquidity Coverage Ratio, stress",
+   "result": "93%",
+   "recommendation": "Review buffers and the run-off assumptions in stress.",
+   "status": "Open"
+  }
+ ]
+}

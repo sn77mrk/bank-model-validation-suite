@@ -76,10 +76,10 @@ Set `alm.source` in `data/config.yml` to the bank, document and reference date.
 
 | file(s) | source | version | downloaded |
 |---|---|---|---|
-| Freddie Mac sample 1999-2012 | Clarity Data Intelligence | TBD | TBD |
-| user guide | Freddie Mac | TBD | TBD |
-| UNRATE.csv | FRED | n/a | TBD |
-| sp500.csv | TBD (Stooq / Yahoo / FRED) | n/a | TBD |
-| wig20.csv | TBD (Stooq / Yahoo) | n/a | TBD |
+| Freddie Mac sample 1999-2012 | Clarity Data Intelligence | files dated 2026-10-20 (31 / 35 fields) | 2026-12-08 |
+| user guide | Freddie Mac (general user guide, July 2026, read online; PDF not in the download) | July 2026 | n/a |
+| UNRATE.csv | FRED | to 2026-11 | 2026-12-25 |
+| sp500.csv | Yahoo Finance chart API (^GSPC), converted to Date,Close | 2005-01-03 to 2026-12-24 | 2026-12-25 |
+| wig20.csv | Stooq (Yahoo has no WIG20 history) | pending | pending |
 | liq1.csv, irrbb1.csv | TBD bank, Pillar 3 as at TBD | n/a | TBD |
 | knf_lcr.csv | KNF | n/a | TBD |

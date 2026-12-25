@@ -129,3 +129,15 @@ def test_default_rate_series_and_macro(files, tmp_path):
     assert book.z[-1] < book.z[0]                            # rising unemployment = negative z (downturn)
     t = fm.default_rate_series(book)
     assert t.defaults.sum() == 3 and t.quarter.iloc[0].startswith("2000")
+
+
+def test_both_actual_loss_sign_conventions_give_the_same_lgd(files, tmp_path):
+    w = Windows(dev_end=3, in_sample=0, recession=4, recovery=4, stress_matrix=(4, 5), psi_compare=5,
+                staging_from=1, ecl_dates=(3, 5))
+    text = (files / "sample_perf_2000.txt").read_text().replace("|-40000|", "|40000|")   # current release: loss > 0
+    assert "|40000|" in text
+    (tmp_path / "sample_orig_2000.txt").write_text((files / "sample_orig_2000.txt").read_text())
+    (tmp_path / "sample_perf_2000.txt").write_text(text)
+    with pytest.warns(UserWarning):
+        book = fm.load_book(str(tmp_path), "2000Q1", "2002Q2", w)
+    assert book.defaults.set_index("loan_id").loc["B", "lgd"] == pytest.approx(0.4)

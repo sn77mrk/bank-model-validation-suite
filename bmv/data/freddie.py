@@ -13,7 +13,8 @@ Definitions (fixed before looking at any validation window; see README "Definiti
     estimated current LTV (ELTV, falling back to the original LTV) and the delinquency status at quarter end.
   * Segment from occupancy and purpose: investor (occupancy I or S), purchase (owner-occupied, purpose P),
     refinance (owner-occupied, purpose C / N / R).
-  * LGD on completed workouts only: credit-event zero balance (02 / 03 / 09 / 15) -> -Actual Loss / EAD;
+  * LGD on completed workouts only: credit-event zero balance (02 / 03 / 09 / 15) -> Actual Loss / EAD, capped to
+    [0, 1] (the sign convention of Actual Loss is detected per file, see loss_sign);
     a defaulted loan that later pays off (zero balance 01) -> 0 (cure); anything still open -> censored (NaN).
   * Monthly -> quarterly: the state of a quarter is the last monthly record in it; a quarter's outcome is a default
     if any month in it has a default event.
@@ -236,12 +237,21 @@ def build_panel(orig: pd.DataFrame, perf: pd.DataFrame, first: str, n_q: int) ->
     credit = np.isin(code, list(CREDIT_EVENT_ZB)) & ~np.isnan(loss) & (ead > 0)
     cure = code == 1
     lgd = np.full(len(d), np.nan)
-    lgd[credit] = np.clip(-loss[credit] / ead[credit], 0.0, 1.0)
+    lgd[credit] = np.clip(loss_sign(perf) * loss[credit] / ead[credit], 0.0, 1.0)
     lgd[cure] = 0.0
     d["lgd"] = lgd
     d["resolved_q"] = np.where(credit | cure, zb_q, np.inf)
     d["z"] = np.nan
     return Panel(obs=obs.reset_index(drop=True), loans=loans, defaults=d.reset_index(drop=True))
+
+
+def loss_sign(perf: pd.DataFrame) -> float:
+    """Sign that turns the Actual Loss field into a positive loss amount. Recent releases report a loss as a positive
+    number (Actual Loss = removal UPB + delinquent interest + expenses + recoveries, recoveries negative); older ones
+    reported it as negative. Decided per file from the median over credit-event liquidations, where losses dominate."""
+    v = perf.loc[perf.zb_code.isin(CREDIT_EVENT_ZB).fillna(False).astype(bool), "actual_loss"].dropna()
+    v = v[v != 0]
+    return 1.0 if len(v) == 0 or float(v.median()) > 0 else -1.0
 
 
 def find_files(folder: str) -> list[tuple[str, str]]:

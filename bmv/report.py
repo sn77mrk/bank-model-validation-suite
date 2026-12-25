@@ -74,6 +74,17 @@ def write_excel(res: Result, path: Path):
             _style_sheet(ws, rag_cols=("rag", "basel_zone_worst_250d", "severity"))
 
 
+def _quarter_ticks(ax, book, qs):
+    """Calendar labels on a quarter-index axis (real data); synthetic books keep q numbers."""
+    if book.labels is None:
+        return
+    qs = [int(q) for q in qs]
+    step = max(1, len(qs) // 8)
+    ticks = qs[::step]
+    ax.set_xticks(ticks)
+    ax.set_xticklabels([book.label(q) for q in ticks], rotation=45, ha="right", fontsize=8)
+
+
 def figures(book, model, res: Result, out: Path):
     # 1. PD calibration by grade
     t = res.tables["pd_by_grade"]
@@ -100,6 +111,7 @@ def figures(book, model, res: Result, out: Path):
     ax.plot(s.q, s.z_nowcast, "o-", color="#3182bd", label="model nowcast")
     ax.axvline(book.windows.dev_end + 0.5, color="grey", lw=0.8)
     ax.set_xlabel("quarter")
+    _quarter_ticks(ax, book, s.q)
     ax.set_ylabel("credit-cycle value z")
     ax2 = ax.twinx()
     ax2.bar(s.q, s.stage2_share * 100, alpha=0.25, color="#e6550d", label="stage 2 share")
@@ -115,6 +127,7 @@ def figures(book, model, res: Result, out: Path):
     ax.plot(q.q, q.pred, "s--", color="#3182bd", label="segment mean (model)")
     ax.plot(q.q, q.challenger, "^--", color="#31a354", label="downturn-aware challenger")
     ax.set_xlabel("quarter of default (completed workouts only)")
+    _quarter_ticks(ax, book, q.q)
     ax.set_ylabel("mean LGD")
     ax.legend(fontsize=8)
     fig.tight_layout()
@@ -153,10 +166,10 @@ def figures(book, model, res: Result, out: Path):
 def write_markdown(res: Result, path: Path, seed: int, header: str | None = None):
     s = pd.DataFrame(res.rows)
     counts = s.rag.value_counts().to_dict()
-    title, intro = ("Validation report (synthetic data)", f"Seed {seed}. Everything is simulated; ") if header is None \
-        else ("Validation report (public data)", header + " ")
+    title, intro = ("Validation report (synthetic data)", f"Seed {seed}. Everything is simulated. ") if header is None \
+        else ("Validation report (public data)", header.rstrip() + " ")
     lines = [f"# {title}", "",
-             f"{intro}thresholds are the author's assumptions. "
+             f"{intro}Thresholds are the author's assumptions. "
              f"Traffic lights: {counts}.", "", "## Summary of tests", "",
              _md(s[["area", "test", "value", "rag"]]), "", "## Findings log", "",
              _md(pd.DataFrame(res.findings)[["id", "severity", "area", "test", "result", "recommendation"]]) if res.findings else "None.",

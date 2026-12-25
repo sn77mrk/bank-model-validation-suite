@@ -16,15 +16,15 @@ macro:
 # results_real/default_rate_series.csv and a suggestion, then stops. The rest of the design follows from these three
 # (see Windows.from_key_quarters). Once set, do not move them to make the lights greener.
 windows:
-  dev_end: TBD                        # last development quarter, e.g. 2006Q4
-  recession: TBD                      # first out-of-time stress quarter
-  recovery: TBD                       # first out-of-time recovery quarter
+  dev_end: 2006Q4                     # pre-crisis: house prices peaked in 2006; 2000-2006 includes the 2001-03 mini-cycle
+  recession: 2008Q3                   # first quarter above the development-period maximum (0.28% per quarter)
+  recovery: 2011Q1                    # first quarter after the 2009Q4 peak below 0.589%, half way from the pooled 2000-06 rate to the peak
 
 market:
   folder: data/raw/market
   series:
     - {name: "S&P 500", file: sp500.csv}
-    - {name: "WIG20", file: wig20.csv}
+    # - {name: "WIG20", file: wig20.csv}   # pending: no WIG20 history on Yahoo; needs a Stooq download
   backtest_start_day: 500             # first backtest day: every model has a full estimation window
   regimes:                            # fixed before the run; days outside every regime count as calm
     "2008 financial crisis": ["2008-09-01", "2009-06-30"]

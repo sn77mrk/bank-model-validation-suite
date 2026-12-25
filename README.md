@@ -6,9 +6,10 @@ loss model (PD term structure, staging, LGD, EAD, scenarios), three VaR / expect
 liquidity coverage and interest-rate risk check. The output is what a model validation team hands back: tests with
 traffic lights, a findings log with recommendations, and an Excel workbook, all produced by one command.
 
-> **Status of the public-data run: TBD.** The code, the loaders and the definitions are in place and tested on fake files
-> in the real layouts; the numbers in "Results on public data" are filled only from my own run on the downloaded files.
-> Until then every number in this README comes from the synthetic test bench, and says so.
+> **Status of the public-data run (25 December 2026):** credit risk ran on the Freddie Mac sample files (700,000 loans,
+> 2000-2014) and market risk on S&P 500 closes (2005-2026); see "Results on public data". Still pending: WIG20 (no
+> history on Yahoo Finance; needs a Stooq download) and one bank's Pillar 3 figures, so the liquidity rows of that run
+> still come from the toy balance sheet and are not counted as public-data results.
 >
 > Thresholds are my assumptions for this exercise. I have no work experience in a bank's model risk team; this is a
 > miniature of the *method*, built to learn it.
@@ -57,11 +58,12 @@ How to download each file, the expected names and what goes where: [`data/README
 
 | source | what | where it goes | version / download date |
 |---|---|---|---|
-| Freddie Mac Single-Family Loan-Level Dataset, sample files (Clarity Data Intelligence, registration required) | origination + monthly performance, vintages 1999-2012 | `data/raw/freddie/` | TBD (parser follows the general user guide, July 2026 edition) |
-| FRED `UNRATE` | US unemployment rate, monthly: credit-cycle proxy for the LGD challenger | `data/raw/macro/UNRATE.csv` | TBD |
-| Stooq (API key) or Yahoo Finance / FRED | S&P 500 and WIG20 daily closes | `data/raw/market/` | TBD |
-| one bank's Pillar 3 disclosure | EU LIQ1 and EU IRRBB1 templates, transcribed by hand to CSV | `data/raw/alm/` | TBD |
-| KNF monthly banking-sector data | sector LCR, for comparison only | `data/raw/alm/knf_lcr.csv` | TBD |
+| Freddie Mac Single-Family Loan-Level Dataset, sample files (Clarity Data Intelligence, registration required) | origination + monthly performance, vintages 1999-2012 (31-field origination, 35-field performance layout) | `data/raw/freddie/` | files dated 20 October 2026, downloaded 8 December 2026 |
+| FRED `UNRATE` | US unemployment rate, monthly: credit-cycle proxy for the LGD challenger | `data/raw/macro/UNRATE.csv` | downloaded 25 December 2026 (to November 2026) |
+| Yahoo Finance chart API | S&P 500 (`^GSPC`) daily closes, 3 January 2005 to 24 December 2026 | `data/raw/market/sp500.csv` | downloaded 25 December 2026 |
+| Stooq (API key) | WIG20 daily closes | `data/raw/market/wig20.csv` | pending |
+| one bank's Pillar 3 disclosure | EU LIQ1 and EU IRRBB1 templates, transcribed by hand to CSV | `data/raw/alm/` | pending |
+| KNF monthly banking-sector data | sector LCR, for comparison only | `data/raw/alm/knf_lcr.csv` | pending |
 
 Every run records a SHA-256 prefix of each input file in the report (sheet "Data sources"), so a result can be tied to
 the exact files without publishing them.
@@ -76,12 +78,15 @@ Fixed in `bmv/data/freddie.py` before any validation window was looked at; not t
   `min(6, FICO points + LTV points + delinquency points)`, with FICO at origination (>= 780: 0, 740-779: 1, 700-739: 2,
   660-699: 3, 620-659: 4, < 620: 5, missing: 4), the estimated current LTV from the performance file (falling back to the
   original LTV; <= 80: 0, 80-95: 1, 95-105: 2, > 105: 3) and delinquency at quarter end (30 days: +2, 60 days: +3).
-  Grades migrate through house prices (current LTV) and arrears, so a transition matrix exists.
+  In the files used, the estimated current LTV is populated only from 2017, so over the 2000-2014 panel the LTV part is
+  the original LTV and **grades migrate only through arrears**. A house-price index could mark LTVs to market; that would
+  change the model, so it is listed under follow-ups rather than added after seeing the results.
 - **Segment**: investor (occupancy investment or second home), purchase (owner-occupied, purchase loan), refinance
   (owner-occupied, cash-out or no-cash-out refinance).
 - **EAD**: unpaid principal balance at the start of the default quarter; the ECL uses the annuity schedule on the current
   balance over the remaining term (up to 120 quarters).
-- **LGD**: on completed workouts only. A credit-event zero balance gives `-Actual Loss / EAD` (clipped to [0, 1]); a
+- **LGD**: on completed workouts only. A credit-event zero balance gives `Actual Loss / EAD` (capped to [0, 1]; the
+  current release reports a loss as a positive number, older ones as negative, so the sign is detected per file); a
   defaulted loan that later pays off in full gives 0 (cure); anything still open is censored and left out. Censoring
   matters: defaults near the end of the panel are resolved only if they resolve fast, and fast resolutions are
   usually cures or small losses, so the latest quarters' realised LGD is biased down and is read with that in mind.
@@ -117,7 +122,7 @@ Fixed in `bmv/data/freddie.py` before any validation window was looked at; not t
 
 ## Tests
 
-`pytest -q` (69 tests; 2 more run only when `data/raw/` has files). Migration matrices, simulator, statistics (Kupiec,
+`pytest -q` (70 tests; 2 of them run only when `data/raw/` has files). Migration matrices, simulator, statistics (Kupiec,
 Christoffersen, Basel table, Gini, PSI, Vasicek, Jeffreys, Acerbi-Szekely Z2 and McNeil-Frey on a correct and on an
 understated model), IFRS 9 (nowcast, backstop, lifetime vs 12-month ECL, scenario weights), VaR and ES forecasts (no
 look-ahead, ES above VaR), LCR (caps, haircuts, inflow cap), the `Book` contract, the Freddie Mac parser on hand-made
@@ -130,24 +135,41 @@ reproduced.
 
 ## Results on public data
 
-Filled only from my run of `./run_real_mac.sh` on the downloaded files. Full output: `results_real/REPORT.md`,
-`results_real/validation_report.xlsx`.
+One run of `python scripts/run_real.py` on 25 December 2026 (5.7 minutes). Full output: `results_real/REPORT.md`,
+`results_real/validation_report.xlsx`, `results_real/run_info.json`; input files are identified by hash in the sheet
+"Data sources". Nothing was tuned after this run: the definitions, thresholds and the window rule were fixed before it.
 
 | item | result |
 |---|---|
-| panel: loans, loan-quarters, defaults, completed workouts | TBD |
-| windows (development / stress / recovery) and why | TBD |
-| PD calibration in the stress window: observed vs predicted 12-month default rate (TTC, PiT) | TBD |
-| PD calibration in the recovery window | TBD |
-| in-sample control | TBD |
-| discrimination (Gini) in-sample / stress / recovery | TBD |
-| transition-matrix stability, development vs stress | TBD |
-| stage 2 vs stage 1 realised default rate | TBD |
-| ECL coverage before and during the stress | TBD |
-| LGD: realised minus predicted on completed out-of-time workouts, segment model and challenger | TBD |
-| VaR 99% and ES 97.5%, S&P 500 and WIG20: exceptions, crisis vs calm, Z2, McNeil-Frey | TBD |
-| LCR recomputed vs published, under stress; IRRBB outlier tests | TBD |
-| findings log | TBD |
+| panel | 700,000 loans (14 vintages x 50,000), 10.1 million loan-quarters 2000Q1-2014Q4, 37,467 defaults, 29,068 completed workouts |
+| windows and why | development 2000Q1-2006Q4 (before the house-price peak); stress from 2008Q3, the first quarter whose default rate (0.40% per quarter) is above the development maximum (0.28%, 2003Q1); recovery from 2011Q1, the first quarter after the 2009Q4 peak (0.99%) below 0.589%, half way between the pooled development rate (0.189%) and the peak (2010Q3 was 0.590%). 2007Q1-2008Q2 is left out of every window: it is the onset, neither benign nor stress |
+| PD calibration, stress window 2008Q3-2009Q2 | observed 2.36%; TTC predicts 0.69% (x3.41, red); PiT predicts 0.78% (x3.04, red). The nowcast barely moves (z -0.97 at 2008Q3) because it reads only last quarter's default rate |
+| PD calibration, recovery window 2011Q1-2011Q4 | observed 1.97%; TTC 0.61% (x3.25, red); PiT 1.14% (x1.73, amber): default rates stay far above the 2000-2006 level for years after the peak |
+| in-sample control 2006Q1-2006Q4 | observed 0.55%; TTC 0.65% (x0.86) and PiT 0.73% (x0.75), both green |
+| discrimination (Gini of the grade) | 0.714 in-sample, 0.593 stress, 0.575 recovery (all green, but falling) |
+| transition-matrix stability, development vs 2008Q4-2009Q3 | 7 of 7 rows reject equality (red) |
+| population stability, 2006Q4 vs 2009Q2 | PSI 0.005 (green): the grade mix hardly changes, because grades move only through arrears |
+| staging | stage 2 defaults 25 times more often than stage 1 at 2008Q3 (44.4% vs 1.75%) and 29 times at 2011Q1. Stage 2 is in practice the 30-day backstop: a SICR ratio of 1.5 or 3.0 leaves stage 2 and the ECL unchanged, so the quantitative SICR criterion does no work on this data |
+| ECL coverage | 0.07% of balance at 2006Q4 to 0.15% at 2009Q2 (x2.2); 100% downside weight gives 2.46 times the 100% base ECL |
+| LGD on 16,316 completed out-of-time workouts | realised 0.33-0.52 by segment against a development segment mean of 0.04-0.11: gap +30.3 pp (red); the downturn challenger closes only 3.6 pp (+26.7 pp, red); Spearman 0.13 (amber); in-sample check +0.00 pp (green) |
+| VaR 99%, S&P 500, 5,029 backtest days (28 December 2006 to 24 December 2026) | historical simulation 93 exceptions (1.85%; 4.8% of days in the 2008 crisis, 8.7% in the 2020 crash; red); normal + EWMA 126 (2.51%, red); filtered historical simulation 63 (1.25%, Kupiec p 0.083 but clustering rejected, conditional coverage p 0.007, red) |
+| ES 97.5%, S&P 500, 20 blocks of 250 days | historical simulation Z2 worst block -3.20, 4 blocks red, McNeil-Frey p 0.005 (red); normal + EWMA -1.88, 1 block red, p < 0.001 (red); filtered historical simulation -1.07, 1 yellow block (chance level), p 0.20 (green) |
+| liquidity, interest-rate risk | not run on public data yet (Pillar 3 file pending) |
+| findings log | 25 public-data tests: 11 green, 2 amber, 11 red, 1 info; 13 findings from them (PD 5, LGD 3, market risk 5), plus 1 from the toy liquidity stress |
+
+What the numbers say: a PD model fitted on 2000-2006 under-predicts the crisis by a factor of about three, and a
+point-in-time overlay driven only by last quarter's default rate does not fix it, because it reacts too slowly and the
+grades carry no house-price information. The ranking still works (Gini 0.57-0.71), so the failure is calibration, not
+discrimination. LGD is the largest gap: workouts that finished during 2000-2006 were mostly cures and small losses in a
+rising housing market, so the development LGD of 4-11% is a boom-time number; crisis liquidations lost 33-52% of the
+balance. The latest default quarters show realised LGD falling towards 3%, which is the censoring bias described in the
+definitions (only fast, cheap resolutions have finished by the end of the panel), not a recovery. On the S&P 500, only
+the filtered historical simulation gets the size of tail losses right (ES green), but its exceptions still cluster.
+
+How much weight a red light carries: a power study on simulated worlds with a correct model (pull request #2) found
+that the one-year calibration light is red in about a third of worlds with a credit cycle, mostly in good years, and the
+transition-matrix chi-square in most of them. So "7 of 7 rows reject" and a red recovery window are weak evidence on
+their own; the stress-window miss (x3, with 5,447 defaults) and the LGD gap (30 pp on 16,316 workouts) are not.
 
 ## Results on the synthetic test bench
 
@@ -180,8 +202,12 @@ stress episode, so the main causes are volatility clustering and fat tails.
 - **US mortgages instead of leases.** The public credit data are US residential mortgages bought or guaranteed by
   Freddie Mac: long-dated, collateralised, with prepayment, cures and modifications. They are not a European lease book
   and not a bank's whole portfolio, and the sample files are a random subset of the full dataset.
-- **No internal ratings.** Grades are derived from FICO at origination, estimated current LTV and arrears; a bank's
-  rating model would use far more information and refreshed scores.
+- **No internal ratings.** Grades are derived from FICO at origination, LTV and arrears; with no current LTV before 2017
+  in the files, they migrate only through arrears. A bank's rating model would use far more information and refreshed
+  scores.
+- **LGD censoring and cures.** A defaulted loan that cures and keeps paying is censored, not counted as LGD 0, because
+  its workout never closes in the data; recent default quarters are biased towards fast resolutions.
+- **Market data**: one index so far (S&P 500 from Yahoo Finance); WIG20 is pending.
 - **The model family is simple**: one-factor migration matrix, segment LGD, a one-factor nowcast. On public data it is
   validated as it is, with red lights reported, not tuned until green.
 - **Public aggregate liquidity data.** LIQ1 shows averages of month-end values and no level 1 / level 2 split of HQLA;
