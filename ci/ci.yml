@@ -30,6 +30,8 @@ jobs:
       - run: pytest -q
       - name: Quick end-to-end run
         run: python scripts/run_validation.py --quick --out results/_scratch
+      - name: Quick run of the false-alarm and power study
+        run: python scripts/run_power.py --quick --out results/_scratch/power
       - name: Full synthetic run reproduces the committed metrics
         if: matrix.python-version == '3.12'
         run: |

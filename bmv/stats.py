@@ -3,7 +3,7 @@ rank and stability measures, VaR backtests."""
 from __future__ import annotations
 
 import numpy as np
-from scipy.stats import beta, binom, binomtest, chi2, norm
+from scipy.stats import beta, binom, binomtest, chi2, norm, rankdata
 
 
 # ----------------------------------------------------------------------------- PD calibration
@@ -62,23 +62,9 @@ def auc_gini(y: np.ndarray, score: np.ndarray) -> tuple[float, float]:
     n1, n0 = int(y.sum()), int((~y).sum())
     if n1 == 0 or n0 == 0:
         return float("nan"), float("nan")
-    ranks = _rank(s)
+    ranks = rankdata(s)                                       # average ranks for ties
     auc = (ranks[y].sum() - n1 * (n1 + 1) / 2.0) / (n1 * n0)
     return float(auc), float(2 * auc - 1)
-
-
-def _rank(x: np.ndarray) -> np.ndarray:
-    order = np.argsort(x, kind="mergesort")
-    ranks = np.empty(len(x))
-    xs = x[order]
-    i = 0
-    while i < len(x):
-        j = i
-        while j + 1 < len(x) and xs[j + 1] == xs[i]:
-            j += 1
-        ranks[order[i:j + 1]] = (i + j) / 2.0 + 1.0
-        i = j + 1
-    return ranks
 
 
 def bootstrap_ci(y: np.ndarray, score: np.ndarray, stat, n_boot: int = 300, seed: int = 0, level: float = 0.95):
