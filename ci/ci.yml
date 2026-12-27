@@ -4,15 +4,39 @@ on:
   push:
   pull_request:
 jobs:
-  test:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: pip install ruff
+      - run: ruff check .
+  test:
+    # Offline, synthetic and fake data only: data/raw/ is never in the repository, so real-data tests skip.
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
           cache: pip
       - run: pip install -r requirements.txt
       - run: pytest -q
       - name: Quick end-to-end run
         run: python scripts/run_validation.py --quick --out results/_scratch
+      - name: Full synthetic run reproduces the committed metrics
+        if: matrix.python-version == '3.12'
+        run: |
+          python scripts/run_validation.py --out /tmp/check
+          cmp /tmp/check/metrics.json results/metrics.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.python-version == '3.12'
+        with:
+          name: quick-run-report
+          path: results/_scratch/

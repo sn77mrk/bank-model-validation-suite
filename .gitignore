@@ -3,3 +3,9 @@ __pycache__/
 .pytest_cache/
 results/_scratch/
 .DS_Store
+
+# Real data: never committed (Freddie Mac terms restrict redistribution; keys stay out of git)
+data/raw/
+data/config.local.yml
+.env
+results_real/loan_level/

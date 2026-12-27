@@ -1,0 +1,10 @@
+[tool.ruff]
+line-length = 160
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["B905"]          # zip() without strict=: the zipped sequences are built to the same length
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]       # inline fixture files are clearer on one line
