@@ -86,7 +86,7 @@ def run_book(book: Book, market_seed: int = 0, alm_seed: int = 0, model_kw: dict
 
 
 # ----------------------------------------------------------------------------- PD
-def _pd_validation(book, model, res):
+def _pd_validation(book, model, res, n_boot=100):
     grade_rows, overall = [], []
     for wname, q in pd_windows(book).items():
         snap = _snapshot(book, q)
@@ -96,7 +96,7 @@ def _pd_validation(book, model, res):
         preds = {"ttc": model.pd_12m(snap.grade.to_numpy(), None, "ttc"),
                  "pit": model.pd_12m(snap.grade.to_numpy(), z_now, "pit")}
         auc, gini = st.auc_gini(y, snap.grade.to_numpy())
-        lo, hi = st.bootstrap_ci(y, snap.grade.to_numpy(), lambda a, b: st.auc_gini(a, b)[1], n_boot=100, seed=q)
+        lo, hi = st.bootstrap_ci(y, snap.grade.to_numpy(), lambda a, b: st.auc_gini(a, b)[1], n_boot=n_boot, seed=q)
         res.add("PD", f"Discrimination (grade ranking) {wname}", "Gini [95% CI]", f"{gini:.3f} [{lo:.3f}, {hi:.3f}]",
                 "green >= 0.45, amber >= 0.35", _rag_rank(gini))
         for variant, p in preds.items():
@@ -255,7 +255,7 @@ def synthetic_market(seed: int) -> list:
     return [MarketSeries("", r, {"stress (days 2100-2159)": stress})]
 
 
-def _market(series: list, res):
+def _market(series: list, res, models: dict | None = None):
     rows, es_rows = [], []
     for s in series:
         r, start = s.r, s.start
@@ -264,7 +264,7 @@ def _market(series: list, res):
         calm = ~np.any(np.vstack(list(regimes.values())), axis=0) if regimes else np.ones(len(r) - start, dtype=bool)
         sigma = market.ewma_vol(r)
         fitted = {}
-        for name, (fvar, fes) in market.MODELS.items():
+        for name, (fvar, fes) in (models or market.MODELS).items():
             v = fvar(r)
             fitted[name] = v
             h = market.exceptions(r, v, start)

@@ -6,15 +6,14 @@ import numpy as np
 from scipy.stats import norm
 
 Z99 = float(norm.ppf(0.99))
+GARCH_NU, GARCH_ALPHA, GARCH_BETA, GARCH_VAR = 5.0, 0.09, 0.89, 1.0e-4     # truth of the simulated returns
 
 
 def simulate_returns(seed: int = 0, n: int = 3000, stress: tuple[int, int, float] = (2100, 2160, 2.6)) -> np.ndarray:
     """Daily returns with volatility clustering and fat tails. Between stress[0] and stress[1] the shock volatility is
     multiplied by stress[2] (a volatility regime the models have not seen in their estimation windows)."""
     rng = np.random.default_rng(seed)
-    nu = 5.0
-    alpha, beta = 0.09, 0.89
-    var_long = 1.0e-4
+    nu, alpha, beta, var_long = GARCH_NU, GARCH_ALPHA, GARCH_BETA, GARCH_VAR
     omega = var_long * (1 - alpha - beta)
     shocks = rng.standard_t(nu, n) / np.sqrt(nu / (nu - 2.0))
     r = np.zeros(n)
